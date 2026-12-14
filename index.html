@@ -1072,3 +1072,11 @@ function buildLocalCircuitFromText(txt){
   runSim();
 }
 </script>
+<script>
+window.genCircuit = function(){
+  var txt = (document.getElementById('gen-inp').value || '').trim();
+  if(!txt){ toast('اكتب وصف الدائرة'); return; }
+  closeModal('gen-modal');
+  buildLocalCircuitFromText(txt);
+};
+</script>
