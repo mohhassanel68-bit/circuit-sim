@@ -1180,4 +1180,78 @@ function renderReqList(){
     var row=document.createElement('div');
     row.className='req-row'+(done?' done':'');
     row.innerHTML='<div><b>'+it.lbl+'</b></div><span class="req-badge">'+(done?'✅ تم الوضع':'⏳ اسحب للبوردة')+'</span>';
-    if(!done)bind
+    if(!done)bindDrag(row,function(){return it});
+    list.appendChild(row);
+  });
+}
+function markReqPlaced(item){
+  if(!reqState)return;
+  var target=null;
+  for(var i=0;i<reqState.items.length;i++){
+    var r=reqState.items[i];
+    if(r.type===item.type&&r.placed<r.qty){
+      if(r.cfg&&r.cfg.resistance&&item.cfg&&r.cfg.resistance===item.cfg.resistance){target=r;break}
+      if(!target)target=r;
+    }
+  }
+  if(target){target.placed++;renderReqList();if(reqState.items.every(function(r){return r.placed>=r.qty}))toast('🎉 اكتملت كل القطع المطلوبة!')}
+}
+function autoAssembleReq(){
+  if(!reqState)return;
+  switchTab('build');try{if(!threeReady)init3D()}catch(e){}
+  clearBoard();
+  var cr=[];
+  reqState.items.forEach(function(it){
+    for(var i=0;i<it.qty;i++){
+      var cfg=Object.assign({},it.cfg||{});
+      cfg.x=it.x!==undefined?it.x:(-3+i*2);cfg.z=it.z!==undefined?it.z:0;
+      cr.push(addComp(it.type,cfg));
+    }
+    it.placed=it.qty;
+  });
+  for(var j=0;j<cr.length-1;j++)wires.push({fromId:cr[j].id,toId:cr[j+1].id});
+  rebuildWires();runSim();renderReqList();closeModal('req-modal');
+  toast('⚡ تم تجميع وتوصيل: '+reqState.title);
+}
+function autoWirePlaced(){
+  if(comps.length<2){toast('ضع قطعتين على الأقل أولاً');return}
+  wires=[];
+  for(var i=0;i<comps.length-1;i++)wires.push({fromId:comps[i].id,toId:comps[i+1].id});
+  rebuildWires();runSim();toast('🔗 تم توصيل القطع الموضوعة');
+}
+function setGen(t){document.getElementById('gen-inp').value=t}
+function genCircuit(){
+  var inp=document.getElementById('gen-inp');
+  var txt=(inp&&inp.value?inp.value:'').trim();
+  if(!txt){toast('اكتب وصف الدائرة أولاً');return}
+  closeModal('gen-modal');
+  switchTab('build');
+  setTimeout(function(){
+    if(!threeReady)try{init3D()}catch(e){}
+    var parsed=parseRequest(txt);
+    reqState={title:parsed.title,desc:parsed.desc,items:parsed.reqs.map(function(r){return Object.assign({},r,{qty:1,placed:0})})};
+    clearBoard();renderReqList();openModal('req-modal');
+    toast('✨ حدد التطبيق القطع المطلوبة — اسحبها للبوردة أو اضغط تجميع تلقائي');
+  },80);
+}
+
+// PWA & Init
+(function(){
+  var svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="110" fill="#0b0f19"/><circle cx="256" cy="256" r="170" fill="#f97316"/><path d="M285 120 L180 285 H250 L225 392 L345 215 H270 Z" fill="#fff"/></svg>';
+  var ic='data:image/svg+xml,'+encodeURIComponent(svg);
+  var lk=document.querySelector('link[rel="apple-touch-icon"]');if(!lk){lk=document.createElement('link');lk.rel='apple-touch-icon';document.head.appendChild(lk)}lk.href=ic;
+  var mf={name:'CircuitSim AI',short_name:'CircuitSim',start_url:'./index.html',display:'standalone',dir:'rtl',lang:'ar',background_color:'#0b0f19',theme_color:'#0b0f19',icons:[{src:ic,sizes:'512x512',type:'image/svg+xml',purpose:'any maskable'}]};
+  var ml=document.querySelector('link[rel="manifest"]');if(!ml){ml=document.createElement('link');ml.rel='manifest';document.head.appendChild(ml)}ml.href=URL.createObjectURL(new Blob([JSON.stringify(mf)],{type:'application/json'}));
+  var chk=document.getElementById('auto-th');
+  if(autoTheme){applyTheme(autoThemeByTime());if(chk)chk.checked=true}else applyTheme(curTheme);
+  applyFS();
+  setInterval(function(){if(autoTheme){var t=autoThemeByTime();if(t!==curTheme)applyTheme(t)}},60000);
+})();
+window.addEventListener('resize',function(){
+  if(!threeReady)return;
+  var c=document.getElementById('c3d');
+  if(c.clientWidth>0&&camera&&renderer){camera.aspect=c.clientWidth/c.clientHeight;camera.updateProjectionMatrix();renderer.setSize(c.clientWidth,c.clientHeight)}
+});
+</script>
+</body>
+</html>
