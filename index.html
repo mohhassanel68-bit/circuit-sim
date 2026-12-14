@@ -976,3 +976,99 @@ window.addEventListener('resize',function(){
 </script>
 </body>
 </html>
+<script>
+async function genCircuit(){
+  var inp = document.getElementById('gen-inp');
+  var txt = (inp && inp.value ? inp.value : '').trim();
+  if(!txt){ toast('اكتب وصف الدائرة أولاً'); return; }
+  closeModal('gen-modal');
+  if(!threeReady) init3D();
+  toast('✨ جاري توليد الدائرة...');
+
+  if(API_KEY){
+    var p = 'حوّل طلب الدائرة التالي إلى JSON فقط بدون شرح:\n' + txt + '\n' +
+      '{"components":[{"type":"battery|resistor|led|capacitor|diode|zener|transistor|buzzer|pot|ic","resistance":470,"voltage":9,"color":16724787,"forwardV":2,"displayVal":"470Ω","x":-2.8,"z":0}],"wires":[{"fromIdx":0,"toIdx":1}]}';
+    var models = ['gemini-2.5-flash','gemini-2.0-flash','gemini-1.5-flash'];
+    for(var i=0;i<models.length;i++){
+      try{
+        var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent';
+        var body = { contents:[{parts:[{text:p}]}], generationConfig:{responseMimeType:'application/json'} };
+        var res = await fetch(url, {
+          method:'POST',
+          headers:{'Content-Type':'application/json','x-goog-api-key':API_KEY},
+          body: JSON.stringify(body)
+        });
+        if(!res.ok && [400,401,403].indexOf(res.status)!==-1){
+          res = await fetch(url + '?key=' + encodeURIComponent(API_KEY), {
+            method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body: JSON.stringify(body)
+          });
+        }
+        if(!res.ok) continue;
+        var j = await res.json();
+        var t = (j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts&&j.candidates[0].content.parts[0].text)||'{}';
+        t = t.replace(/```json/gi,'').replace(/```/g,'').trim();
+        var data = JSON.parse(t);
+        if(data.components && data.components.length){
+          clearBoard();
+          var cr = data.components.map(function(c){ return addComp(c.type, c); });
+          (data.wires||[]).forEach(function(w){ if(cr[w.fromIdx]&&cr[w.toIdx]) wires.push({fromId:cr[w.fromIdx].id,toId:cr[w.toIdx].id}); });
+          rebuildWires(); runSim();
+          toast('✅ تم توليد الدائرة بالذكاء الاصطناعي');
+          return;
+        }
+      }catch(e){}
+    }
+  }
+
+  buildLocalCircuitFromText(txt);
+}
+
+function buildLocalCircuitFromText(txt){
+  var t = txt.toLowerCase();
+  var voltMatch = t.match(/(\d+(?:\.\d+)?)\s*(فولت|v|volt)/);
+  var V = voltMatch ? parseFloat(voltMatch[1]) : 9;
+
+  var resMatch = t.match(/(\d+(?:\.\d+)?)\s*(كيلو|k|أوم|اوم|ohm|Ω)/);
+  if(!resMatch) resMatch = t.match(/مقاومة\s*(\d+(?:\.\d+)?)/);
+  var R = 470;
+  if(resMatch){
+    R = parseFloat(resMatch[1]);
+    if(resMatch[2] && (resMatch[2].indexOf('كيلو')!==-1 || resMatch[2]==='k')) R *= 1000;
+  }
+
+  clearBoard();
+  var hasZener = t.indexOf('زينر')!==-1 || t.indexOf('zener')!==-1;
+  var hasTrans = t.indexOf('ترانزستور')!==-1 || t.indexOf('npn')!==-1 || t.indexOf('transistor')!==-1;
+  var hasCap = t.indexOf('مكثف')!==-1 || t.indexOf('capacitor')!==-1;
+
+  var b = addComp('battery', { voltage:V, displayVal:V+'V', x:-2.8, z:0 });
+
+  if(hasZener){
+    var r = addComp('resistor', { resistance:R, displayVal:R+'Ω', x:0, z:0 });
+    var z = addComp('zener', { breakdownV:5.1, displayVal:'5.1V', x:2.8, z:0 });
+    wires.push({fromId:b.id,toId:r.id},{fromId:r.id,toId:z.id});
+    toast('✅ تم توليد دائرة زينر محلياً');
+  } else if(hasTrans){
+    var rb = addComp('resistor', { resistance:10000, displayVal:'10kΩ', x:-0.8, z:-1.5 });
+    var q = addComp('transistor', { displayVal:'NPN', x:0.4, z:1 });
+    var rc = addComp('resistor', { resistance:330, displayVal:'330Ω', x:2, z:-1.2 });
+    var l = addComp('led', { color:0xff2222, forwardV:2, maxI:0.02, displayVal:'أحمر 2V', x:3.2, z:1 });
+    wires.push({fromId:b.id,toId:rb.id},{fromId:rb.id,toId:q.id},{fromId:q.id,toId:rc.id},{fromId:rc.id,toId:l.id});
+    toast('✅ تم توليد دائرة ترانزستور محلياً');
+  } else if(hasCap){
+    var r2 = addComp('resistor', { resistance:R, displayVal:R+'Ω', x:0, z:0 });
+    var c = addComp('capacitor', { capacitance:100, displayVal:'100µF', x:2.8, z:0 });
+    wires.push({fromId:b.id,toId:r2.id},{fromId:r2.id,toId:c.id});
+    toast('✅ تم توليد دائرة RC محلياً');
+  } else {
+    var rr = addComp('resistor', { resistance:R, displayVal:R+'Ω', x:0, z:0 });
+    var ll = addComp('led', { color:0xff2222, forwardV:2, maxI:0.02, displayVal:'أحمر 2V', x:2.8, z:0 });
+    wires.push({fromId:b.id,toId:rr.id},{fromId:rr.id,toId:ll.id});
+    toast('✅ تم توليد دائرة LED ('+V+'V / '+R+'Ω) محلياً');
+  }
+  rebuildWires();
+  runSim();
+}
+</script>
