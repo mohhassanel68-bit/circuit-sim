@@ -1080,3 +1080,491 @@ window.genCircuit = function(){
   buildLocalCircuitFromText(txt);
 };
 </script>
+<style>
+.cs-drawer-back {position:fixed;inset:0;z-index:55;pointer-events:none;display:none;align-items:flex-end;justify-content:center}
+.cs-drawer-back.open{display:flex}
+.cs-drawer {width:100%;max-width:520px;max-height:46vh;overflow-y:auto;border-radius:20px 20px 0 0;padding:12px;pointer-events:auto;background:var(--sf,rgba(15,23,42,.96));border:1px solid var(--bd,rgba(255,255,255,.15));border-bottom:none;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:var(--tx,#f1f5f9);transition:transform .2s,opacity .2s;box-shadow:0 -8px 25px rgba(0,0,0,.5)}
+body.cs-dragging .cs-drawer{opacity:.12;transform:translateY(65%);pointer-events:none}
+body.cs-dragging #c3d{box-shadow:inset 0 0 0 3px #f97316}
+#cs-ghost{position:fixed;z-index:99;pointer-events:none;display:none;background:#ea580c;color:#fff;font-weight:700;font-size:11px;padding:6px 10px;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.5);white-space:nowrap;transform:translate(-50%,-120%)}
+.lib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:6px;margin-top:6px}
+.lib-item{background:var(--cd,#0f172a);border:1px solid var(--bd,rgba(255,255,255,.14));border-radius:12px;padding:8px 6px;text-align:center;font-size:11px;font-weight:700;color:var(--tx,#f1f5f9);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;display:flex;flex-direction:column;align-items:center;gap:3px}
+.lib-item:active{transform:scale(.95);border-color:#f97316}
+.lib-item .v{font-size:10px;color:#fb923c}
+.req-row{display:flex;justify-content:space-between;align-items:center;gap:6px;background:var(--cd,#0f172a);border:1px solid var(--bd,rgba(255,255,255,.14));border-radius:12px;padding:7px 9px;margin-bottom:5px;font-size:11px;touch-action:none;user-select:none;-webkit-user-select:none}
+.req-row.done{border-color:#10b981;background:rgba(16,185,129,.12)}
+.req-badge{font-size:10px;padding:2px 7px;border-radius:99px;background:rgba(249,115,22,.2);color:#fb923c;font-weight:700}
+.req-row.done .req-badge{background:rgba(16,185,129,.25);color:#34d399}
+.cs-sub{font-size:10px;color:#94a3b8;margin-bottom:5px;font-weight:700}
+</style>
+
+<div id="cs-ghost">↕️ اسحب على البوردة</div>
+
+<!-- سحب المكتبة -->
+<div id="lib-modal" class="cs-drawer-back">
+  <div class="cs-drawer">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+      <span class="bold" style="color:#fde047;font-size:13px">🧰 مكتبة القطع الإلكترونية (اسحب على البوردة)</span>
+      <button class="btn" onclick="closeModal('lib-modal')">✕</button>
+    </div>
+    <div id="lib-body"></div>
+  </div>
+</div>
+
+<!-- قائمة القطع المطلوبة للتوليد -->
+<div id="req-modal" class="cs-drawer-back">
+  <div class="cs-drawer">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+      <span id="req-title" class="bold ac" style="font-size:13px">📋 القطع المطلوبة للدائرة</span>
+      <button class="btn" onclick="closeModal('req-modal')">✕</button>
+    </div>
+    <div id="req-desc" class="cs-sub"></div>
+    <div style="display:flex;gap:6px;margin-bottom:8px">
+      <button class="btn btn-acc" style="flex:1" onclick="autoAssembleReq()">⚡ تجميع تلقائي</button>
+      <button class="btn btn-blu" style="flex:1" onclick="autoWirePlaced()">🔗 توصيل القطع الموضوعة</button>
+      <button class="btn" onclick="openLibrary()">🧰 المكتبة</button>
+    </div>
+    <div class="cs-sub">✋ اسحب أي قطعة من القائمة أو من المكتبة وأفلتها على البوردة الخضراء:</div>
+    <div id="req-list"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  // ===== 1) إضافة زر المكتبة في شريط أدوات 3D =====
+  function injectLibBtn(){
+    var rows = document.querySelectorAll('#sec-bd .row');
+    if(!rows.length) return;
+    for(var i=0;i<rows.length;i++){
+      if(rows[i].innerHTML.indexOf('توليد')!==-1 && rows[i].innerHTML.indexOf('cs-lib-btn')===-1){
+        var b = document.createElement('button');
+        b.className='chip cs-lib-btn';
+        b.style.color='#fde047';
+        b.textContent='🧰 المكتبة';
+        b.onclick=openLibrary;
+        rows[i].appendChild(b);
+        break;
+      }
+    }
+  }
+  setTimeout(injectLibBtn,300);
+  setTimeout(injectLibBtn,1200);
+
+  // ===== 2) بيانات مكتبة القطع =====
+  var LIB = [
+    {g:'🔋 المصادر والتنبيه', items:[
+      {lbl:'بطارية 3.7V', type:'battery', cfg:{voltage:3.7, displayVal:'3.7V'}},
+      {lbl:'بطارية 5V', type:'battery', cfg:{voltage:5, displayVal:'5V'}},
+      {lbl:'بطارية 9V', type:'battery', cfg:{voltage:9, displayVal:'9V'}},
+      {lbl:'بطارية 12V', type:'battery', cfg:{voltage:12, displayVal:'12V'}},
+      {lbl:'صفارة 5V', type:'buzzer', cfg:{voltage:5, displayVal:'5V'}}
+    ]},
+    {g:'🟫 المقاومات', items:[
+      {lbl:'مقاومة 100Ω', type:'resistor', cfg:{resistance:100, displayVal:'100Ω'}},
+      {lbl:'مقاومة 220Ω', type:'resistor', cfg:{resistance:220, displayVal:'220Ω'}},
+      {lbl:'مقاومة 330Ω', type:'resistor', cfg:{resistance:330, displayVal:'330Ω'}},
+      {lbl:'مقاومة 470Ω', type:'resistor', cfg:{resistance:470, displayVal:'470Ω'}},
+      {lbl:'مقاومة 1kΩ', type:'resistor', cfg:{resistance:1000, displayVal:'1kΩ'}},
+      {lbl:'مقاومة 4.7kΩ', type:'resistor', cfg:{resistance:4700, displayVal:'4.7kΩ'}},
+      {lbl:'مقاومة 10kΩ', type:'resistor', cfg:{resistance:10000, displayVal:'10kΩ'}},
+      {lbl:'مقاومة متغيرة 10kΩ', type:'pot', cfg:{resistance:10000, displayVal:'10kΩ'}}
+    ]},
+    {g:'💡 الإضاءة وأشباه الموصلات', items:[
+      {lbl:'LED أحمر 2V', type:'led', cfg:{color:0xff2222, forwardV:2, maxI:.02, displayVal:'أحمر 2V'}},
+      {lbl:'LED أخضر 2.2V', type:'led', cfg:{color:0x22c55e, forwardV:2.2, maxI:.02, displayVal:'أخضر 2.2V'}},
+      {lbl:'LED أزرق 3V', type:'led', cfg:{color:0x22bbff, forwardV:3, maxI:.02, displayVal:'أزرق 3V'}},
+      {lbl:'دايود 0.7V', type:'diode', cfg:{forwardV:.7, displayVal:'0.7V'}},
+      {lbl:'زينر 5.1V', type:'zener', cfg:{breakdownV:5.1, displayVal:'5.1V'}},
+      {lbl:'زينر 12V', type:'zener', cfg:{breakdownV:12, displayVal:'12V'}},
+      {lbl:'ترانزستور NPN', type:'transistor', cfg:{displayVal:'NPN'}}
+    ]},
+    {g:'🔵 المكثفات والشرائح', items:[
+      {lbl:'مكثف 10µF', type:'capacitor', cfg:{capacitance:10, displayVal:'10µF'}},
+      {lbl:'مكثف 100µF', type:'capacitor', cfg:{capacitance:100, displayVal:'100µF'}},
+      {lbl:'شريحة NE555', type:'ic', cfg:{displayVal:'NE555'}}
+    ]}
+  ];
+
+  function renderLibrary(){
+    var b = document.getElementById('lib-body');
+    if(!b) return;
+    b.innerHTML='';
+    LIB.forEach(function(grp){
+      var h = document.createElement('div');
+      h.className='cs-sub'; h.style.marginTop='6px'; h.textContent=grp.g;
+      b.appendChild(h);
+      var g = document.createElement('div');
+      g.className='lib-grid';
+      grp.items.forEach(function(it){
+        var el = document.createElement('div');
+        el.className='lib-item';
+        el.innerHTML='<div>'+it.lbl+'</div><div class="v">'+((it.cfg&&it.cfg.displayVal)||'')+'</div>';
+        bindDrag(el, function(){ return it; });
+        g.appendChild(el);
+      });
+      b.appendChild(g);
+    });
+  }
+  window.openLibrary = function(){
+    switchTab('build');
+    closeModal('req-modal');
+    renderLibrary();
+    openModal('lib-modal');
+    setTimeout(function(){
+      if(typeof init3D==='function' && !threeReady) init3D();
+      if(typeof init3D==='function' && !window.scene) init3D();
+    },60);
+  };
+
+  // ===== 3) محرك السحب والإفلات على 3D =====
+  var ghost = document.getElementById('cs-ghost');
+  var draggingItem = null;
+
+  function boardPointFromTouch(cx, cy){
+    var c3d = document.getElementById('c3d');
+    if(!c3d || !window.camera) return null;
+    var r = c3d.getBoundingClientRect();
+    if(cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) return null;
+    if(!window.raycaster) window.raycaster = new THREE.Raycaster();
+    if(!window.plane) window.plane = new THREE.Plane(new THREE.Vector3(0,1,0), 0);
+    var nx = ((cx - r.left) / r.width) * 2 - 1;
+    var ny = -((cy - r.top) / r.height) * 2 + 1;
+    window.raycaster.setFromCamera({x:nx, y:ny}, window.camera);
+    var pt = new THREE.Vector3();
+    if(window.raycaster.ray.intersectPlane(window.plane, pt)){
+      var x = Math.round(Math.max(-4.8, Math.min(4.8, pt.x)) * 2.5) / 2.5;
+      var z = Math.round(Math.max(-3.0, Math.min(3.0, pt.z)) * 2.5) / 2.5;
+      return {x:x, z:z};
+    }
+    return null;
+  }
+
+  function nextFreePos(){
+    var n = (window.comps||[]).length;
+    return {
+      x: -3.2 + (n % 5) * 1.6,
+      z: -1.5 + Math.floor(n / 5) * 1.8
+    };
+  }
+
+  function placeFromItem(item, pos){
+    if(!window.threeReady || !window.scene){
+      switchTab('build');
+      try{ init3D(); }catch(e){}
+    }
+    if(!pos) pos = nextFreePos();
+    var cfg = Object.assign({}, item.cfg || {});
+    cfg.x = pos.x; cfg.z = pos.z;
+    var c = addComp(item.type, cfg);
+    if(typeof rebuildWires === 'function') rebuildWires();
+    if(typeof runSim === 'function') runSim();
+    toast('✅ تم وضع ' + (item.lbl || item.type));
+    if(window._reqState) markReqPlaced(item);
+    return c;
+  }
+
+  function bindDrag(el, getItemFn){
+    var moved = false, sx = 0, sy = 0, lastT = null;
+
+    function start(x, y, ev){
+      if(ev && ev.cancelable) ev.preventDefault();
+      moved = false; sx = x; sy = y;
+      draggingItem = getItemFn();
+      if(document.getElementById('lib-modal').classList.contains('open') ||
+         document.getElementById('req-modal').classList.contains('open')){
+        switchTab('build');
+        try{ if(!window.threeReady || !window.scene) init3D(); }catch(e){}
+      }
+      document.body.classList.add('cs-dragging');
+      ghost.style.display = 'block';
+      ghost.textContent = '↕️ ' + (draggingItem.lbl || draggingItem.type || 'قطعة');
+      ghost.style.left = x + 'px';
+      ghost.style.top = y + 'px';
+    }
+    function move(x, y, ev){
+      if(!draggingItem) return;
+      if(ev && ev.cancelable) ev.preventDefault();
+      if(Math.hypot(x - sx, y - sy) > 8) moved = true;
+      ghost.style.left = x + 'px';
+      ghost.style.top = y + 'px';
+    }
+    function end(x, y, ev){
+      if(!draggingItem) return;
+      var item = draggingItem;
+      draggingItem = null;
+      ghost.style.display = 'none';
+      document.body.classList.remove('cs-dragging');
+      var pt = boardPointFromTouch(x, y);
+      if(!pt && !moved) pt = nextFreePos(); // نقرة سريعة تضيفها على اللوحة
+      if(pt){ placeFromItem(item, pt); }
+      else { toast('أفلت القطعة فوق البوردة الخضراء'); }
+    }
+
+    el.addEventListener('touchstart', function(e){
+      if(e.touches.length===1) start(e.touches[0].clientX, e.touches[0].clientY, e);
+    }, {passive:false});
+    el.addEventListener('touchmove', function(e){
+      if(e.touches.length===1) move(e.touches[0].clientX, e.touches[0].clientY, e);
+    }, {passive:false});
+    el.addEventListener('touchend', function(e){
+      if(e.changedTouches.length===1) end(e.changedTouches[0].clientX, e.changedTouches[0].clientY, e);
+    }, {passive:false});
+
+    el.addEventListener('mousedown', function(e){ start(e.clientX, e.clientY, e); });
+    window.addEventListener('mousemove', function(e){ if(draggingItem) move(e.clientX, e.clientY, e); });
+    window.addEventListener('mouseup', function(e){ if(draggingItem) end(e.clientX, e.clientY, e); });
+  }
+
+  // ===== 4) محلل وصف الدائرة =====
+  function parseRequest(text){
+    var t = (text||'').toLowerCase();
+    var vm = t.match(/(\d+(?:\.\d+)?)\s*(فولت|v|volt)/);
+    var V = vm ? parseFloat(vm[1]) : 9;
+
+    var rm = t.match(/(\d+(?:\.\d+)?)\s*(كيلو|k|أوم|اوم|ohm|Ω)/);
+    if(!rm) rm = t.match(/مقاومة\s*(\d+(?:\.\d+)?)/);
+    var R = null;
+    if(rm){
+      R = parseFloat(rm[1]);
+      if(rm[2] && (rm[2].indexOf('كيلو')!==-1 || rm[2]==='k')) R *= 1000;
+    }
+    // لو المستخدم كتب 9 فولت 330 أوم بدون كلمة مقاومة
+    if(R===null){
+      var r2 = t.match(/(\d+(?:\.\d+)?)\s*(?:أوم|اوم|ohm|Ω)/);
+      if(r2) R = parseFloat(r2[1]);
+    }
+    if(!R){
+      R = Math.max(100, Math.round(((V - 2) / 0.015) / 10) * 10); // مقاومة آمنة للـ LED
+      if(R > 2000) R = 1000;
+    }
+
+    var isZener = /زينر|zener/.test(t);
+    var isTrans = /ترانزستور|transistor|npn|pnp/.test(t);
+    var isCap = /مكثف|rc|capacitor/.test(t);
+    var isDiode = /دايود|diode|حماية/.test(t) && !isZener;
+    var isPar = /توازي|parallel|مزدوج|اثنين/.test(t) && /led|ليد|مصباح/.test(t);
+    var isDiv = /مقسم|divider|تقسيم/.test(t);
+    var isBuzz = /صفارة|buzzer|جرس/.test(t);
+    var isIC = /555|ic|شريحة|مؤقت/.test(t);
+
+    var reqs = [];
+    var title = 'دائرة إلكترونية';
+    var desc = '';
+
+    if(isZener){
+      var zm = t.match(/زينر\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*زينر/);
+      var zv = zm ? parseFloat(zm[1] || zm[2]) : 5.1;
+      title = 'دائرة منظم جهد بزينر';
+      desc = 'بطارية ' + V + 'V + مقاومة ' + R + 'Ω + زينر ' + zv + 'V.';
+      reqs = [
+        {lbl:'بطارية '+V+'V', type:'battery', cfg:{voltage:V, displayVal:V+'V'}, x:-2.8, z:0},
+        {lbl:'مقاومة '+R+'Ω', type:'resistor', cfg:{resistance:R, displayVal:R+'Ω'}, x:0, z:0},
+        {lbl:'دايود زينر '+zv+'V', type:'zener', cfg:{breakdownV:zv, displayVal:zv+'V'}, x:2.8, z:0}
+      ];
+    } else if(isTrans){
+      title = 'دائرة مفتاح ترانزستور NPN لتشغيل LED';
+      desc = 'بطارية ' + V + 'V + قاعدة 10kΩ + ترانزستور NPN + 330Ω + LED.';
+      reqs = [
+        {lbl:'بطارية '+V+'V', type:'battery', cfg:{voltage:V, displayVal:V+'V'}, x:-3.2, z:0},
+        {lbl:'مقاومة 10kΩ (قاعدة)', type:'resistor', cfg:{resistance:10000, displayVal:'10kΩ'}, x:-0.8, z:-1.5},
+        {lbl:'ترانزستور NPN', type:'transistor', cfg:{displayVal:'NPN'}, x:0.4, z:1},
+        {lbl:'مقاومة 330Ω (مجمع)', type:'resistor', cfg:{resistance:330, displayVal:'330Ω'}, x:2, z:-1.2},
+        {lbl:'LED أحمر 2V', type:'led', cfg:{color:0xff2222, forwardV:2, maxI:.02, displayVal:'أحمر 2V'}, x:3.2, z:1}
+      ];
+    } else if(isPar){
+      title = 'دائرة توازي LED';
+      desc = 'بطارية ' + V + 'V + مقاومة 330Ω + LED أحمر + LED أخضر بالتوازي.';
+      reqs = [
+        {lbl:'بطارية '+V+'V', type:'battery', cfg:{voltage:V, displayVal:V+'V'}, x:-3.2, z:0},
+        {lbl:'مقاومة 330Ω', type:'resistor', cfg:{resistance:330, displayVal:'330Ω'}, x:-0.6, z:0},
+        {lbl:'LED أحمر 2V', type:'led', cfg:{color:0xff2222, forwardV:2, maxI:.02, displayVal:'أحمر A'}, x:1.8, z:-1.4},
+        {lbl:'LED أخضر 2.2V', type:'led', cfg:{color:0x22c55e, forwardV:2.2, maxI:.02, displayVal:'أخضر B'}, x:1.8, z:1.4}
+      ];
+    } else if(isDiv){
+      var vd = V===9 ? 12 : V;
+      title = 'دائرة مقسم جهد';
+      desc = 'بطارية ' + vd + 'V + مقاومة 10kΩ + مقاومة 4.7kΩ.';
+      reqs = [
+        {lbl:'بطارية '+vd+'V', type:'battery', cfg:{voltage:vd, displayVal:vd+'V'}, x:-2.8, z:0},
+        {lbl:'مقاومة 10kΩ', type:'resistor', cfg:{resistance:10000, displayVal:'10kΩ'}, x:-0.6, z:-1.2},
+        {lbl:'مقاومة 4.7kΩ', type:'resistor', cfg:{resistance:4700, displayVal:'4.7kΩ'}, x:1.6, z:1.2}
+      ];
+    } else if(isCap){
+      title = 'دائرة RC (مقاومة ومكثف)';
+      desc = 'بطارية ' + V + 'V + مقاومة ' + R + 'Ω + مكثف 100µF.';
+      reqs = [
+        {lbl:'بطارية '+V+'V', type:'battery', cfg:{voltage:V, displayVal:V+'V'}, x:-2.8, z:0},
+        {lbl:'مقاومة '+R+'Ω', type:'resistor', cfg:{resistance:R, displayVal:R+'Ω'}, x:0, z:0},
+        {lbl:'مكثف 100µF', type:'capacitor', cfg:{capacitance:100, displayVal:'100µF'}, x:2.8, z:0}
+      ];
+    } else if(isDiode){
+      title = 'دائرة حماية بدايود';
+      desc = 'بطارية ' + V + 'V + مقاومة 1kΩ + دايود حماية.';
+      reqs = [
+        {lbl:'بطارية '+V+'V', type:'battery', cfg:{voltage:V, displayVal:V+'V'}, x:-2.8, z:0},
+        {lbl:'مقاومة 1kΩ', type:'resistor', cfg:{resistance:1000, displayVal:'1kΩ'}, x:0, z:0},
+        {lbl:'دايود 0.7V', type:'diode', cfg:{forwardV:.7, displayVal:'0.7V'}, x:2.8, z:0}
+      ];
+    } else if(isBuzz){
+      title = 'دائرة تشغيل صفارة';
+      desc = 'بطارية ' + V + 'V + صفارة 5V.';
+      reqs = [
+        {lbl:'بطارية '+V+'V', type:'battery', cfg:{voltage:V, displayVal:V+'V'}, x:-2.5, z:0},
+        {lbl:'صفارة 5V', type:'buzzer', cfg:{voltage:5, displayVal:'5V'}, x:1.5, z:0}
+      ];
+    } else if(isIC){
+      title = 'دائرة مؤقت 555';
+      desc = 'بطارية ' + V + 'V + شريحة NE555 + مقاومة 10kΩ + LED.';
+      reqs = [
+        {lbl:'بطارية '+V+'V', type:'battery', cfg:{voltage:V, displayVal:V+'V'}, x:-3, z:0},
+        {lbl:'شريحة NE555', type:'ic', cfg:{displayVal:'NE555'}, x:-0.5, z:0},
+        {lbl:'مقاومة 10kΩ', type:'resistor', cfg:{resistance:10000, displayVal:'10kΩ'}, x:1.5, z:-1},
+        {lbl:'LED أحمر 2V', type:'led', cfg:{color:0xff2222, forwardV:2, maxI:.02, displayVal:'أحمر 2V'}, x:2.6, z:1}
+      ];
+    } else {
+      title = 'دائرة تشغيل LED آمنة';
+      desc = 'بطارية ' + V + 'V + مقاومة ' + R + 'Ω + LED أحمر 2V.';
+      reqs = [
+        {lbl:'بطارية '+V+'V', type:'battery', cfg:{voltage:V, displayVal:V+'V'}, x:-2.8, z:0},
+        {lbl:'مقاومة '+R+'Ω', type:'resistor', cfg:{resistance:R, displayVal:R+'Ω'}, x:0, z:0},
+        {lbl:'LED أحمر 2V', type:'led', cfg:{color:0xff2222, forwardV:2, maxI:.02, displayVal:'أحمر 2V'}, x:2.8, z:0}
+      ];
+    }
+    return {title:title, desc:desc, reqs:reqs};
+  }
+
+  // ===== 5) عرض قائمة القطع المطلوبة =====
+  function renderReqList(){
+    var st = window._reqState;
+    var list = document.getElementById('req-list');
+    if(!st || !list) return;
+    document.getElementById('req-title').textContent = '📋 ' + st.title;
+    document.getElementById('req-desc').textContent = st.desc;
+    list.innerHTML = '';
+    st.items.forEach(function(it, idx){
+      var done = it.placed >= it.qty;
+      var row = document.createElement('div');
+      row.className = 'req-row' + (done ? ' done' : '');
+      row.innerHTML = '<div style="display:flex;align-items:center;gap:6px"><span>🧲</span><div><b>'+it.lbl+'</b></div></div>' +
+        '<span class="req-badge">' + (done ? '✅ تم الوضع' : '⏳ اسحب للبوردة') + '</span>';
+      if(!done) bindDrag(row, function(){ return it; });
+      else row.onclick = function(){};
+      list.appendChild(row);
+    });
+  }
+
+  window.markReqPlaced = function(item){
+    var st = window._reqState;
+    if(!st) return;
+    var target = st.items.find(function(r){
+      return r.type === item.type && (
+        (r.cfg && r.cfg.resistance && item.cfg && r.cfg.resistance === item.cfg.resistance) ||
+        (r.lbl && item.lbl && r.lbl === item.lbl) ||
+        r.type === item.type && !r.cfg.resistance
+      );
+    });
+    if(target && target.placed < target.qty){
+      target.placed++;
+      renderReqList();
+      if(st.items.every(function(r){ return r.placed >= r.qty; })){
+        toast('🎉 اكتملت كل القطع المطلوبة! يمكنك توصيلها يدوياً أو الضغط على توصيل تلقائي');
+      }
+    }
+  };
+
+  window.autoAssembleReq = function(){
+    var st = window._reqState;
+    if(!st) return;
+    switchTab('build');
+    try{ if(!window.threeReady || !window.scene) init3D(); }catch(e){}
+    clearBoard();
+    var created = [];
+    st.items.forEach(function(it){
+      for(var i=0; i<it.qty; i++){
+        var cfg = Object.assign({}, it.cfg || {});
+        cfg.x = it.x !== undefined ? it.x : (-3 + i*2);
+        cfg.z = it.z !== undefined ? it.z : 0;
+        var c = addComp(it.type, cfg);
+        created.push(c);
+        it.placed = it.qty;
+      }
+    });
+    // توصيل تسلسلي تلقائي بين القطع
+    for(var i=0;i<created.length-1;i++){
+      wires.push({fromId:created[i].id, toId:created[i+1].id});
+    }
+    rebuildWires(); runSim();
+    renderReqList();
+    closeModal('req-modal');
+    toast('⚡ تم تجميع وتوصيل ' + st.title);
+  };
+
+  window.autoWirePlaced = function(){
+    if(!window.comps || window.comps.length < 2){ toast('ضع قطعتين على الأقل أولاً'); return; }
+    wires = [];
+    for(var i=0;i<comps.length-1;i++){
+      wires.push({fromId:comps[i].id, toId:comps[i+1].id});
+    }
+    rebuildWires(); runSim();
+    toast('🔗 تم توصيل القطع الموضوعة');
+  };
+
+  // ===== 6) استبدال زر التوليد بالنسخة الجديدة =====
+  window.genCircuit = function(){
+    var inp = document.getElementById('gen-inp');
+    var txt = (inp && inp.value ? inp.value : '').trim();
+    if(!txt){ toast('اكتب وصف الدائرة أولاً'); return; }
+    closeModal('gen-modal');
+    switchTab('build');
+    try{ if(!window.threeReady || !window.scene) init3D(); }catch(e){}
+
+    var parsed = parseRequest(txt);
+    window._reqState = {
+      title: parsed.title,
+      desc: parsed.desc,
+      items: parsed.reqs.map(function(r){
+        return Object.assign({}, r, { qty:1, placed:0 });
+      })
+    };
+    clearBoard();
+    renderReqList();
+    openModal('req-modal');
+    toast('✨ حدد التطبيق القطع المطلوبة — اسحبها للبوردة أو اضغط تجميع تلقائي');
+  };
+
+  // إذا كان هناك مفتاح API، يمكن أيضاً التوليد بالذكاء الاصطناعي عند طلب ذلك
+  window.genCircuitAI = async function(){
+    var inp = document.getElementById('gen-inp');
+    var txt = (inp && inp.value ? inp.value : '').trim();
+    if(!txt || !API_KEY){ window.genCircuit(); return; }
+    closeModal('gen-modal');
+    toast('🤖 جاري التوليد بالذكاء الاصطناعي...');
+    var p = 'حوّل طلب الدائرة التالي إلى JSON فقط بدون شرح:\n'+txt+'\n{"components":[{"type":"battery|resistor|led|capacitor|diode|zener|transistor|buzzer|pot|ic","resistance":470,"voltage":9,"color":16724787,"forwardV":2,"displayVal":"470Ω","x":-2.8,"z":0}],"wires":[{"fromIdx":0,"toIdx":1}]}';
+    try{
+      var res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',{
+        method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':API_KEY},
+        body:JSON.stringify({contents:[{parts:[{text:p}]}],generationConfig:{responseMimeType:'application/json'}})
+      });
+      if(!res.ok && [400,401,403].indexOf(res.status)!==-1){
+        res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key='+encodeURIComponent(API_KEY),{
+          method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({contents:[{parts:[{text:p}]}],generationConfig:{responseMimeType:'application/json'}})
+        });
+      }
+      var j = await res.json();
+      var t = (j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts&&j.candidates[0].content.parts[0].text)||'{}';
+      t = t.replace(/```json/gi,'').replace(/```/g,'').trim();
+      var data = JSON.parse(t);
+      if(!data.components || !data.components.length){ window.genCircuit(); return; }
+      switchTab('build');
+      if(!window.threeReady || !window.scene) init3D();
+      clearBoard();
+      var cr = data.components.map(function(c){ return addComp(c.type, c); });
+      (data.wires||[]).forEach(function(w){ if(cr[w.fromIdx]&&cr[w.toIdx]) wires.push({fromId:cr[w.fromIdx].id, toId:cr[w.toIdx].id}); });
+      rebuildWires(); runSim();
+      toast('✅ تم التوليد بالذكاء الاصطناعي');
+    }catch(e){ window.genCircuit(); }
+  };
+
+})();
+</script>
