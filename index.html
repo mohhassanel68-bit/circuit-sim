@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>CircuitSim AI - تحليل ومحاكاة الدوائر</title>
+  <meta name="theme-color" content="#0b0f19" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="CircuitSim AI" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --bg-main: #0b0f19;
+      --bg-surface: rgba(15, 23, 42, 0.9);
+      --bg-card: #0f172a;
+      --border-color: rgba(255, 255, 255, 0.12);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent: #f97316;
+      --font-scale: 1;
+    }
+    html[data-theme="oled"] {
+      --bg-main: #000000; --bg-surface: rgba(6,6,6,0.96); --bg-card: #0b0b0b;
+      --border-color: rgba(255,255,255,0.14); --text-main: #ffffff; --text-muted: #a1a1aa; --accent: #fb923c;
+    }
+    html[data-theme="warm"] {
+      --bg-main: #14100c; --bg-surface: rgba(32,24,16,0.94); --bg-card: #1e1710;
+      --border-color: rgba(255,190,120,0.18); --text-main: #f3e3c8; --text-muted: #bfa886; --accent: #f59e0b;
+    }
+    html[data-theme="sepia"] {
+      --bg-main: #f4ecd8; --bg-surface: rgba(255,248,231,0.95); --bg-card: #fbf3e0;
+      --border-color: rgba(120,90,40,0.24); --text-main: #3b2f1e; --text-muted: #6b5840; --accent: #b45309;
+    }
+    html[data-theme="light"] {
+      --bg-main: #f8fafc; --bg-surface: rgba(255,255,255,0.95); --bg-card: #ffffff;
+      --border-color: rgba(15,23,42,0.14); --text-main: #0f172a; --text-muted: #475569; --accent: #ea580c;
+    }
+    html[data-theme="contrast"] {
+      --bg-main: #000000; --bg-surface: #0a0a0a; --bg-card: #111111;
+      --border-color: #ffffff; --text-main: #ffffff; --text-muted: #e2e8f0; --accent: #facc15;
+    }
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; height: 100dvh; overflow: hidden;
+      background: var(--bg-main) !important; color: var(--text-main) !important;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: calc(15px * var(--font-scale));
+      user-select: none; -webkit-user-select: none;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .glass {
+      background: var(--bg-surface) !important;
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border-color) !important;
+      color: var(--text-main) !important;
+    }
+    .tab-active {
+      background: linear-gradient(135deg, var(--accent), #c2410c) !important;
+      color: #fff !important;
+      box-shadow: 0 4px 14px rgba(249,115,22,0.35);
+    }
+    .comp-chip {
+      background: var(--bg-card) !important;
+      border: 1px solid var(--border-color) !important;
+      color: var(--text-main) !important;
+    }
+    .comp-chip:active { transform: scale(0.95); border-color: var(--accent); }
+    input, select, textarea {
+      background: var(--bg-card) !important; color: var(--text-main) !important;
+      border: 1px solid var(--border-color) !important; border-radius: 10px; padding: 6px 10px;
+    }
+    .text-slate-300, .text-slate-400 { color: var(--text-muted) !important; }
+    .text-white, h1, h2, h3, b { color: var(--text-main) !important; }
+    #canvas3d-container { touch-action: none; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes pulseB { 0%,100%{box-shadow:0 0 0 0 rgba(249,115,22,.6)} 50%{box-shadow:0 0 0 6px rgba(249,115,22,0)} }
+    .box-hl { animation: pulseB 2s infinite; }
+    .theme-opt {
+      display:flex; align-items:center; justify-content:space-between;
+      padding:10px 12px; border-radius:12px; margin-bottom:6px; width:100%;
+      background: var(--bg-card); border:1px solid var(--border-color); font-weight:600; font-size:13px;
+    }
+    .theme-opt.active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(249,115,22,.3); }
+    .swatch { width:22px; height:22px; border-radius:50%; border:2px solid var(--border-color); }
+  </style>
+</head>
+<body class="flex flex-col">
+
+  <!-- الشريط العلوي -->
+  <header class="glass px-3 py-2 flex items-center justify-between z-30 shrink-0">
+    <div class="flex items-center gap-2">
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-orange-500 to-blue-600 flex items-center justify-center font-bold text-base shadow">⚡</div>
+      <div>
+        <h1 class="font-bold text-sm leading-tight">CircuitSim AI</h1>
+        <p class="text-[10px] text-slate-400">تحليل ومحاكاة الدوائر 3D</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-1.5">
+      <button onclick="toggleThemeModal()" class="text-[11px] px-2.5 py-1.5 rounded-xl glass font-semibold active:scale-95">🌓 قراءة</button>
+      <button onclick="toggleKeyModal()" class="text-[11px] px-2.5 py-1.5 rounded-xl glass text-orange-400 font-semibold active:scale-95">🔑 API</button>
+    </div>
+  </header>
+
+  <!-- التبويبات -->
+  <nav class="px-3 py-1.5 flex gap-2 bg-slate-900/60 border-b border-slate-800 z-20 shrink-0">
+    <button id="tab-btn-analyze" onclick="switchTab('analyze')" class="flex-1 py-2 rounded-xl text-xs font-bold transition tab-active">📷 تحليل دائرة</button>
+    <button id="tab-btn-build" onclick="switchTab('build')" class="flex-1 py-2 rounded-xl text-xs font-bold transition bg-slate-800/70 text-slate-300">🧊 بناء ومحاكاة 3D</button>
+  </nav>
+
+  <!-- ================= القسم الأول: التحليل ================= -->
+  <main id="section-analyze" class="flex-1 overflow-y-auto p-3 space-y-3 no-scrollbar">
+    <div class="grid grid-cols-2 gap-2.5">
+      <label class="glass rounded-2xl p-3 flex flex-col items-center justify-center gap-1 active:scale-95 cursor-pointer border border-dashed border-orange-500/60">
+        <span class="text-2xl">📸</span>
+        <span class="text-xs font-bold text-orange-400">التقاط بالكاميرا</span>
+        <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleImageUpload(event)" />
+      </label>
+      <label class="glass rounded-2xl p-3 flex flex-col items-center justify-center gap-1 active:scale-95 cursor-pointer border border-dashed border-blue-500/60">
+        <span class="text-2xl">🖼️</span>
+        <span class="text-xs font-bold text-blue-400">من ألبوم الجهاز</span>
+        <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(event)" />
+      </label>
+    </div>
+
+    <div class="glass rounded-2xl p-2.5 text-[11px] flex items-center justify-between gap-2">
+      <span>💡 صوّر البوردة ثم اضغط على أي مربع برتقالي لعرض القياس والبدائل.</span>
+      <div class="flex gap-1.5 shrink-0">
+        <button onclick="runDemoAnalysis()" class="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-orange-400 font-bold">تجربة</button>
+        <button onclick="openHistory()" class="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-blue-400 font-bold">السجل</button>
+      </div>
+    </div>
+
+    <div id="analysis-stage" class="hidden space-y-2.5">
+      <div id="image-wrapper" class="relative w-full rounded-2xl overflow-hidden border border-slate-700 bg-slate-950">
+        <img id="uploaded-image" class="w-full h-auto block" alt="PCB" />
+        <div id="overlay-layer" class="absolute inset-0"></div>
+      </div>
+      <div class="flex items-center justify-between gap-2">
+        <div id="analysis-status" class="text-[11px] text-orange-400 font-semibold"></div>
+        <button onclick="exportAnalysisReport()" class="text-[10px] px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-emerald-400 font-bold">📤 تصدير التقرير</button>
+      </div>
+    </div>
+
+    <div id="detected-list" class="hidden space-y-2"></div>
+  </main>
+
+  <!-- ================= القسم الثاني: البناء 3D ================= -->
+  <main id="section-build" class="hidden flex-1 flex flex-col overflow-hidden relative">
+    <!-- الدوائر الجاهزة -->
+    <div class="px-2.5 py-1.5 bg-slate-900/85 border-b border-slate-800 flex gap-1.5 overflow-x-auto no-scrollbar shrink-0 z-10">
+      <button onclick="loadPreset('led_safe')" class="shrink-0 text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-emerald-400 font-bold">💡 LED آمن</button>
+      <button onclick="loadPreset('led_burn')" class="shrink-0 text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-red-400 font-bold">🔥 LED محترق</button>
+      <button onclick="loadPreset('divider')" class="shrink-0 text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-amber-400 font-bold">⚖️ مقسم جهد</button>
+      <button onclick="loadPreset('parallel')" class="shrink-0 text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-cyan-400 font-bold">🔀 توازي LED</button>
+      <button onclick="loadPreset('transistor')" class="shrink-0 text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-purple-400 font-bold">🔌 ترانزستور</button>
+      <button onclick="loadPreset('zener')" class="shrink-0 text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-pink-400 font-bold">🛡️ زينر 5.1V</button>
+      <button onclick="clearBoard()" class="shrink-0 text-[11px] px-2.5 py-1 rounded-lg bg-red-950/70 border border-red-800 text-red-300 font-bold">🗑️ مسح</button>
+    </div>
+
+    <!-- شريط الأدوات -->
+    <div class="px-2.5 py-1.5 bg-slate-900/60 border-b border-slate-800 flex gap-1.5 overflow-x-auto no-scrollbar shrink-0 z-10 text-[11px]">
+      <button id="mode-select" onclick="setInteractionMode('select')" class="px-2.5 py-1 rounded-lg bg-orange-600 text-white font-bold">👆 تحديد</button>
+      <button id="mode-move" onclick="setInteractionMode('move')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 font-bold">✋ تحريك</button>
+      <button id="mode-wire" onclick="setInteractionMode('wire')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 font-bold">🔗 توصيل أسلاك</button>
+      <button id="mode-meter" onclick="setInteractionMode('meter')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 font-bold">📏 ملتيميتر</button>
+      <button onclick="openBOMModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 text-amber-300 font-bold">📋 BOM</button>
+      <button onclick="openGuideModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 text-blue-300 font-bold">📖 طريقة التوصيل</button>
+      <button onclick="exportPNG()" class="px-2.5 py-1 rounded-lg bg-slate-800 text-emerald-300 font-bold">🖼️ صورة</button>
+    </div>
+
+    <!-- مساحة Three.js -->
+    <div id="canvas3d-container" class="flex-1 relative bg-gradient-to-b from-[#0f172a] to-[#020617] overflow-hidden"></div>
+
+    <!-- لوحة المحاكاة / الملتيميتر -->
+    <div class="glass mx-2.5 mb-1.5 p-2.5 rounded-2xl z-10 text-[11px] space-y-1 shrink-0">
+      <div class="flex items-center justify-between">
+        <span id="sim-title" class="font-bold text-orange-400">نتيجة المحاكاة:</span>
+        <span id="sim-status" class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold">جاهز</span>
+      </div>
+      <div id="sim-metrics" class="grid grid-cols-3 gap-2 pt-0.5">
+        <div>الجهد: <b id="m-volt">-</b></div>
+        <div>التيار: <b id="m-curr">-</b></div>
+        <div>القدرة: <b id="m-power">-</b></div>
+      </div>
+      <div id="meter-display" class="hidden bg-black/70 border border-orange-500/50 rounded-lg px-3 py-1.5 flex justify-between items-center font-mono">
+        <span id="meter-mode-label" class="text-orange-400 font-bold">DCV</span>
+        <span id="meter-reading" class="text-lg font-bold text-emerald-400">0.00 V</span>
+      </div>
+      <div id="sim-warning" class="hidden text-red-400 font-bold leading-snug"></div>
+    </div>
+
+    <!-- شريط الإضافة والتعديل -->
+    <div class="glass p-2.5 z-10 space-y-1.5 shrink-0">
+      <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <button onclick="addComponent('resistor')" class="comp-chip shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold">🟫 مقاومة</button>
+        <button onclick="addComponent('capacitor')" class="comp-chip shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold">🔵 مكثف</button>
+        <button onclick="addComponent('led')" class="comp-chip shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold">💡 LED</button>
+        <button onclick="addComponent('battery')" class="comp-chip shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold">🔋 بطارية</button>
+        <button onclick="addComponent('diode')" class="comp-chip shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold">➡️ دايود</button>
+        <button onclick="addComponent('zener')" class="comp-chip shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold">🛡️ زينر</button>
+        <button onclick="addComponent('transistor')" class="comp-chip shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold">🔌 NPN</button>
+        <button onclick="addComponent('buzzer')" class="comp-chip shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold">🔔 صفارة</button>
+        <button onclick="addComponent('pot')" class="comp-chip shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold">🎛️ مقاومة متغيرة</button>
+        <button onclick="addComponent('ic')" class="comp-chip shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold">🔲 IC</button>
+      </div>
+
+      <!-- لوحة التعديل -->
+      <div id="inspector" class="hidden bg-slate-900/95 rounded-xl p-2.5 border border-orange-500/40 space-y-2">
+        <div class="flex justify-between items-center">
+          <span id="insp-name" class="font-bold text-xs text-orange-400"></span>
+          <div class="flex gap-1.5">
+            <button onclick="rotateSelected()" class="text-[11px] px-2 py-1 rounded-lg bg-blue-900/60 text-blue-300 font-bold">🔄 تدوير</button>
+            <button onclick="deleteSelected()" class="text-[11px] px-2 py-1 rounded-lg bg-red-900/70 text-red-300 font-bold">حذف</button>
+            <button onclick="deselect()" class="text-[11px] px-2 py-1 rounded-lg bg-slate-800 text-slate-300">إغلاق</button>
+          </div>
+        </div>
+        <div id="insp-controls" class="grid grid-cols-2 gap-2 text-[11px] items-center"></div>
+      </div>
+
+      <div class="flex justify-between items-center text-[10px] text-slate-400 px-1">
+        <span id="mode-hint">👆 اسحب للتدوير • بإصبعين للتكبير • اضغط قطعة لتعديلها</span>
+        <button onclick="runSimulation()" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold active:scale-95">▶️ محاكاة</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- شاشة تفاصيل القطعة (Bottom Sheet) -->
+  <div id="component-sheet" class="hidden fixed inset-x-0 bottom-0 z-40 glass rounded-t-3xl p-4 max-h-[78vh] overflow-y-auto shadow-2xl border-t-2 border-orange-500">
+    <div class="flex items-center justify-between mb-2">
+      <div>
+        <span id="sheet-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-400 border border-orange-500/30 font-bold"></span>
+        <h2 id="sheet-title" class="text-base font-bold mt-1"></h2>
+      </div>
+      <button onclick="closeSheet()" class="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-300">✕</button>
+    </div>
+    <div id="sheet-content" class="space-y-2 text-xs"></div>
+  </div>
+
+  <!-- نافذة مفتاح API -->
+  <div id="key-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+    <div class="glass rounded-2xl p-4 w-full max-w-sm space-y-3">
+      <h3 class="font-bold text-base text-orange-400">🔑 مفتاح Gemini API</h3>
+      <p class="text-xs text-slate-300 leading-relaxed">الصق المفتاح (يبدأ بـ AQ. أو AIza). يُحفظ محلياً في جهازك فقط.</p>
+      <input id="api-key-input" type="password" placeholder="AQ.Ab8..." class="w-full text-sm" />
+      <div class="flex gap-2 justify-end">
+        <button onclick="toggleKeyModal()" class="px-3 py-1.5 rounded-xl bg-slate-800 text-xs font-bold">إلغاء</button>
+        <button onclick="saveApiKey()" class="px-3 py-1.5 rounded-xl bg-orange-600 text-xs font-bold">حفظ المفتاح</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة الثيمات وراحة العين -->
+  <div id="theme-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-end sm:items-center justify-center p-3">
+    <div class="glass rounded-2xl p-4 w-full max-w-sm space-y-1.5 max-h-[85vh] overflow-y-auto">
+      <div class="flex justify-between items-center mb-2">
+        <h3 class="font-bold text-sm text-orange-400">🌓 أوضاع القراءة وراحة العين</h3>
+        <button onclick="toggleThemeModal()" class="w-7 h-7 rounded-full bg-slate-800 text-slate-300">✕</button>
+      </div>
+      <button class="theme-opt" data-theme-btn="dark" onclick="setTheme('dark')"><span>ليلي افتراضي</span><span class="swatch" style="background:#0f172a"></span></button>
+      <button class="theme-opt" data-theme-btn="oled" onclick="setTheme('oled')"><span>OLED أسود مطلق</span><span class="swatch" style="background:#000"></span></button>
+      <button class="theme-opt" data-theme-btn="warm" onclick="setTheme('warm')"><span>ليلي دافئ (بدون ضوء أزرق)</span><span class="swatch" style="background:#1e1710"></span></button>
+      <button class="theme-opt" data-theme-btn="sepia" onclick="setTheme('sepia')"><span>ورقي دافئ Sepia</span><span class="swatch" style="background:#f4ecd8"></span></button>
+      <button class="theme-opt" data-theme-btn="light" onclick="setTheme('light')"><span>نهاري فاتح</span><span class="swatch" style="background:#f8fafc"></span></button>
+      <button class="theme-opt" data-theme-btn="contrast" onclick="setTheme('contrast')"><span>تباين عالٍ</span><span class="swatch" style="background:#000;border-color:#fff"></span></button>
+      <div class="pt-2 border-t border-slate-700/50">
+        <div class="text-xs text-slate-400 mb-1">حجم الخط</div>
+        <div class="flex items-center gap-2">
+          <button onclick="changeFontScale(-0.1)" class="flex-1 py-1.5 rounded-xl comp-chip text-xs font-bold">A-</button>
+          <span id="font-scale-label" class="text-xs font-bold w-12 text-center">100%</span>
+          <button onclick="changeFontScale(0.1)" class="flex-1 py-1.5 rounded-xl comp-chip text-xs font-bold">A+</button>
+        </div>
+      </div>
+      <label class="flex items-center justify-between pt-2 text-xs text-slate-300">
+        <span>تبديل تلقائي حسب الوقت (نهاري/ليلي)</span>
+        <input id="auto-theme-toggle" type="checkbox" onchange="toggleAutoTheme(this.checked)" class="w-4 h-4" />
+      </label>
+    </div>
+  </div>
+
+  <!-- نافذة BOM -->
+  <div id="bom-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3">
+    <div class="glass rounded-2xl p-4 w-full max-w-md space-y-3 max-h-[85vh] overflow-y-auto">
+      <div class="flex justify-between items-center">
+        <h3 class="font-bold text-sm text-amber-400">📋 قائمة القطع (BOM)</h3>
+        <button onclick="closeModal('bom-modal')" class="w-7 h-7 rounded-full bg-slate-800 text-slate-300">✕</button>
+      </div>
+      <div id="bom-table" class="text-xs space-y-1.5"></div>
+      <div class="grid grid-cols-2 gap-2 pt-2">
+        <button onclick="copyBOM()" class="py-2 rounded-xl bg-slate-800 text-xs font-bold">📋 نسخ</button>
+        <button onclick="exportBOMCSV()" class="py-2 rounded-xl bg-slate-800 text-xs font-bold">📄 CSV</button>
+        <button onclick="exportCircuitJSON()" class="py-2 rounded-xl bg-blue-900/60 text-blue-200 text-xs font-bold">💾 تصدير JSON</button>
+        <label class="py-2 rounded-xl bg-emerald-900/60 text-emerald-200 text-xs font-bold text-center cursor-pointer">
+          📂 استيراد JSON
+          <input type="file" accept=".json" class="hidden" onchange="importCircuitJSON(event)" />
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة طريقة التوصيل -->
+  <div id="guide-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3">
+    <div class="glass rounded-2xl p-4 w-full max-w-md space-y-2 max-h-[80vh] overflow-y-auto text-xs">
+      <div class="flex justify-between items-center">
+        <h3 class="font-bold text-sm text-blue-400">📖 كيفية التوصيل على بريدبورد حقيقي</h3>
+        <button onclick="closeModal('guide-modal')" class="w-7 h-7 rounded-full bg-slate-800 text-slate-300">✕</button>
+      </div>
+      <div id="guide-content" class="leading-relaxed space-y-2 text-slate-200"></div>
+    </div>
+  </div>
+
+  <!-- نافذة السجل -->
+  <div id="history-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3">
+    <div class="glass rounded-2xl p-4 w-full max-w-md space-y-3 max-h-[80vh] overflow-y-auto">
+      <div class="flex justify-between items-center">
+        <h3 class="font-bold text-sm text-blue-400">🗂️ سجل البوردات المحللة</h3>
+        <button onclick="closeModal('history-modal')" class="w-7 h-7 rounded-full bg-slate-800 text-slate-300">✕</button>
+      </div>
+      <div id="history-list" class="space-y-2 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-orange-600 text-white text-xs font-bold px-4 py-2 rounded-full shadow-lg"></div>
+
+  <script>
+    // ================== أدوات عامة والثيمات ==================
+    let API_KEY = localStorage.getItem('gemini_api_key') || '';
+    let currentTheme = localStorage.getItem('circuit_theme') || 'dark';
+    let fontScale = parseFloat(localStorage.getItem('circuit_font_scale') || '1');
+    let autoTheme = localStorage.getItem('circuit_auto_theme') === 'true';
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg; t.classList.remove('hidden');
+      clearTimeout(window._tt); window._tt = setTimeout(() => t.classList.add('hidden'), 2200);
+    }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+    function toggleKeyModal() {
+      const m = document.getElementById('key-modal'); m.classList.toggle('hidden');
+      if (!m.classList.contains('hidden')) document.getElementById('api-key-input').value = API_KEY;
+    }
+    function saveApiKey() {
+      API_KEY = document.getElementById('api-key-input').value.trim();
+      localStorage.setItem('gemini_api_key', API_KEY);
+      toggleKeyModal(); showToast(API_KEY ? '✅ تم حفظ المفتاح' : 'تم مسح المفتاح');
+    }
+    function toggleThemeModal() { document.getElementById('theme-modal').classList.toggle('hidden'); }
+
+    function applyTheme(theme) {
+      if (theme === 'dark') document.documentElement.removeAttribute('data-theme');
+      else document.documentElement.setAttribute('data-theme', theme);
+      currentTheme = theme; localStorage.setItem('circuit_theme', theme);
+      document.querySelectorAll('[data-theme-btn]').forEach(b => b.classList.toggle('active', b.dataset.themeBtn === theme));
+      if (typeof scene !== 'undefined' && scene) {
+        const bgs = { dark:0x090d16, oled:0x000000, warm:0x14100c, sepia:0xe8dcc8, light:0xdbeafe, contrast:0x000000 };
+        scene.background = new THREE.Color(bgs[theme] || 0x090d16);
+      }
+    }
+    function setTheme(t) {
+      applyTheme(t);
+      if (autoTheme) { autoTheme = false; localStorage.setItem('circuit_auto_theme', 'false'); const c = document.getElementById('auto-theme-toggle'); if(c) c.checked = false; }
+    }
+    function applyFontScale() {
+      fontScale = Math.max(0.85, Math.min(1.3, fontScale));
+      document.documentElement.style.setProperty('--font-scale', fontScale);
+      localStorage.setItem('circuit_font_scale', fontScale);
+      document.getElementById('font-scale-label').textContent = Math.round(fontScale * 100) + '%';
+    }
+    function changeFontScale(d) { fontScale += d; applyFontScale(); }
+    function getAutoThemeByTime() { const h = new Date().getHours(); return (h >= 6 && h < 18) ? 'light' : 'warm'; }
+    function toggleAutoTheme(en) {
+      autoTheme = en; localStorage.setItem('circuit_auto_theme', en);
+      if (en) applyTheme(getAutoThemeByTime());
+    }
+    (function initTheme() {
+      const chk = document.getElementById('auto-theme-toggle');
+      if (autoTheme) { applyTheme(getAutoThemeByTime()); if (chk) chk.checked = true; }
+      else applyTheme(currentTheme);
+      applyFontScale();
+      setInterval(() => { if (autoTheme) { const t = getAutoThemeByTime(); if (t !== currentTheme) applyTheme(t); } }, 60000);
+    })();
+
+    function switchTab(tab) {
+      const isA = tab === 'analyze';
+      document.getElementById('section-analyze').classList.toggle('hidden', !isA);
+      document.getElementById('section-build').classList.toggle('hidden', isA);
+      document.getElementById('tab-btn-analyze').className = `flex-1 py-2 rounded-xl text-xs font-bold transition ${isA ? 'tab-active' : 'bg-slate-800/70 text-slate-300'}`;
+      document.getElementById('tab-btn-build').className = `flex-1 py-2 rounded-xl text-xs font-bold transition ${!isA ? 'tab-active' : 'bg-slate-800/70 text-slate-300'}`;
+      if (!isA) setTimeout(initOrResizeThree, 60);
+    }
+
+    // ================== IndexedDB للسجل ==================
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open('circuitsim_db', 1);
+        req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains('analyses')) req.result.createObjectStore('analyses', { keyPath: 'id' }); };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    async function saveAnalysisToDB(thumb, comps) {
+      try {
+        const db = await openDB();
+        const tx = db.transaction('analyses', 'readwrite');
+        tx.objectStore('analyses').put({ id: Date.now(), date: new Date().toLocaleString('ar-EG'), thumb, components: comps });
+      } catch(e) {}
+    }
+    async function openHistory() {
+      document.getElementById('history-modal').classList.remove('hidden');
+      const list = document.getElementById('history-list');
+      list.innerHTML = 'جاري التحميل...';
+      try {
+        const db = await openDB();
+        const tx = db.transaction('analyses', 'readonly');
+        const req = tx.objectStore('analyses').getAll();
+        req.onsuccess = () => {
+          const items = (req.result || []).reverse();
+          if (!items.length) { list.innerHTML = '<div class="text-slate-400">لا يوجد سجل محفوظ بعد.</div>'; return; }
+          list.innerHTML = '';
+          items.forEach(it => {
+            const div = document.createElement('div');
+            div.className = 'glass p-2 rounded-xl flex items-center justify-between gap-2';
+            div.innerHTML = `<div class="flex items-center gap-2"><img src="${it.thumb}" class="w-12 h-12 object-cover rounded-lg border border-slate-700"><div><div class="font-bold">${it.components.length} مكونات</div><div class="text-[10px] text-slate-400">${it.date}</div></div></div><div class="flex gap-1"><button onclick="restoreAnalysis(${it.id})" class="px-2 py-1 rounded bg-blue-600 text-white font-bold">فتح</button><button onclick="deleteAnalysis(${it.id})" class="px-2 py-1 rounded bg-red-900 text-red-200">حذف</button></div>`;
+            list.appendChild(div);
+          });
+        };
+      } catch (e) { list.innerHTML = 'تعذر فتح السجل'; }
+    }
+    async function restoreAnalysis(id) {
+      const db = await openDB();
+      const tx = db.transaction('analyses', 'readonly');
+      tx.objectStore('analyses').get(id).onsuccess = (e) => {
+        const it = e.target.result;
+        if (!it) return;
+        document.getElementById('uploaded-image').src = it.thumb;
+        document.getElementById('analysis-stage').classList.remove('hidden');
+        detectedComponents = it.components;
+        renderOverlayBoxes(); renderDetectedList();
+        closeModal('history-modal');
+        showToast('تم فتح البوردة من السجل');
+      };
+    }
+    async function deleteAnalysis(id) {
+      const db = await openDB();
+      db.transaction('analyses', 'readwrite').objectStore('analyses').delete(id);
+      openHistory();
+    }
+
+    // ================== القسم الأول: تحليل الصور ==================
+    let detectedComponents = [];
+
+    function resizeImageFile(file, maxDim = 1024) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onerror = reject;
+          img.onload = () => {
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) { const r = Math.min(maxDim / w, maxDim / h); w = Math.round(w * r); h = Math.round(h * r); }
+            const c = document.createElement('canvas'); c.width = w; c.height = h;
+            c.getContext('2d').drawImage(img, 0, 0, w, h);
+            const dataUrl = c.toDataURL('image/jpeg', 0.85);
+            resolve({ dataUrl, base64: dataUrl.split(',')[1], mime: 'image/jpeg' });
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleImageUpload(event) {
+      const file = event.target.files[0]; if (!file) return; event.target.value = '';
+      const statusEl = document.getElementById('analysis-status');
+      document.getElementById('analysis-stage').classList.remove('hidden');
+      document.getElementById('overlay-layer').innerHTML = '';
+      statusEl.textContent = '⏳ جاري تجهيز الصورة...';
+      try {
+        const { dataUrl, base64, mime } = await resizeImageFile(file, 1024);
+        document.getElementById('uploaded-image').src = dataUrl;
+        if (!API_KEY) {
+          statusEl.textContent = '⚠️ أدخل مفتاح API — عرض تجريبي';
+          setTimeout(() => runDemoAnalysis(true), 400); return;
+        }
+        statusEl.textContent = '🤖 جاري تحليل الدائرة بالذكاء الاصطناعي...';
+        const comps = await callGeminiVision(base64, mime);
+        detectedComponents = comps;
+        statusEl.textContent = `✅ تم اكتشاف ${comps.length} مكونات — اضغط على أي مربع`;
+        renderOverlayBoxes(); renderDetectedList();
+        saveAnalysisToDB(dataUrl, comps);
+      } catch (err) {
+        statusEl.textContent = '⚠️ ' + err.message + ' — عرض تحليل تجريبي';
+        runDemoAnalysis(true);
+      }
+    }
+
+    async function callGeminiVision(base64, mimeType) {
+      const prompt = `أنت مهندس إلكترونيات. حلل صورة البوردة واكتشف المكونات. أعد JSON فقط:
+{"components":[{"type":"resistor|capacitor|led|diode|transistor|ic|battery|connector|unknown","name_ar":"الاسم","value":"القيمة","box_2d":[ymin,xmin,ymax,xmax],"status":"سليم|يحتاج فحص|تالف","how_to_test":"طريقة القياس","common_faults":"الأعطال","alternatives":"البدائل"}]}
+ملاحظة: box_2d أرقام من 0 إلى 1000.`;
+      const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+      let lastErr = null;
+      for (const model of models) {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+          const body = { contents:[{ parts:[{ inline_data:{ mime_type:mimeType, data:base64 } },{ text:prompt }] }], generationConfig:{ responseMimeType:"application/json", temperature:0.2 } };
+          let res = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json','x-goog-api-key':API_KEY}, body:JSON.stringify(body) });
+          if (!res.ok && [400,401,403].includes(res.status)) {
+            res = await fetch(`${url}?key=${encodeURIComponent(API_KEY)}`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+          }
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const json = await res.json();
+          let text = json.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+          text = text.replace(/```json/gi,'').replace(/```/g,'').trim();
+          return JSON.parse(text).components || [];
+        } catch(e) { lastErr = e; }
+      }
+      throw lastErr || new Error('فشل الاتصال');
+    }
+
+    function runDemoAnalysis(keepImg = false) {
+      detectedComponents = [
+        { type:"battery", name_ar:"بطارية 9V", value:"9V DC", box_2d:[120,100,420,390], status:"يبدو سليماً", how_to_test:"اضبط الملتيميتر على DCV وقس الطرفين (9V ± 0.5V).", common_faults:"هبوط الجهد تحت 7.5V.", alternatives:"بطارية 9V أو مصدر تغذية." },
+        { type:"resistor", name_ar:"مقاومة 470Ω", value:"470 Ω ±5%", box_2d:[200,430,380,600], status:"يبدو سليماً", how_to_test:"اضبط على Ω وافصل طرفاً وقس (أحمر-بنفسجي-بني-ذهبي).", common_faults:"انقطاع داخلي أو تغير القيمة.", alternatives:"أي 470Ω 0.25W." },
+        { type:"led", name_ar:"مصباح LED أحمر", value:"2.0V - 20mA", box_2d:[450,640,720,850], status:"يحتاج فحص", how_to_test:"وضع اختبار الدايود: أحمر للأنود وأسود للكاثود فيضيء خافتاً.", common_faults:"احتراق الوصلة أو انعكاس القطبية.", alternatives:"LED أحمر 5mm." }
+      ];
+      if (!keepImg) document.getElementById('analysis-stage').classList.add('hidden');
+      renderOverlayBoxes(); renderDetectedList();
+    }
+
+    function renderOverlayBoxes() {
+      const layer = document.getElementById('overlay-layer'); layer.innerHTML = '';
+      detectedComponents.forEach((comp) => {
+        const b = Array.isArray(comp.box_2d) && comp.box_2d.length===4 ? comp.box_2d : [150,150,450,450];
+        const top = Math.max(0, Math.min(100, b[0]/10)), left = Math.max(0, Math.min(100, b[1]/10));
+        const h = Math.max(8, Math.min(100-top, (b[2]-b[0])/10)), w = Math.max(8, Math.min(100-left, (b[3]-b[1])/10));
+        const box = document.createElement('div');
+        box.className = 'absolute border-2 border-orange-500 bg-orange-500/15 rounded-lg cursor-pointer box-hl';
+        box.style.cssText = `top:${top}%;left:${left}%;height:${h}%;width:${w}%`;
+        box.innerHTML = `<span class="absolute -top-5 right-0 bg-orange-600 text-white text-[9px] px-1.5 py-0.5 rounded shadow whitespace-nowrap font-bold">${comp.name_ar || comp.type}</span>`;
+        box.onclick = () => openComponentSheet(comp);
+        layer.appendChild(box);
+      });
+    }
+
+    function renderDetectedList() {
+      const listEl = document.getElementById('detected-list');
+      if (!detectedComponents.length) { listEl.classList.add('hidden'); return; }
+      listEl.classList.remove('hidden');
+      listEl.innerHTML = `<div class="text-[11px] font-bold text-slate-400 px-1">📋 المكونات المكتشفة:</div>`;
+      detectedComponents.forEach((comp, idx) => {
+        const item = document.createElement('div');
+        item.className = 'glass rounded-xl p-2.5 flex items-center justify-between gap-2 cursor-pointer active:scale-[0.98]';
+        item.onclick = () => openComponentSheet(comp);
+        item.innerHTML = `
+          <div><div class="font-bold text-xs">${comp.name_ar || comp.type}</div><div class="text-[11px] text-orange-400 font-bold">${comp.value || ''}</div></div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700">${comp.status || 'سليم'}</span>
+            <button onclick="event.stopPropagation(); editDetected(${idx})" class="text-[10px] px-2 py-1 rounded-lg bg-blue-900/70 text-blue-200 font-bold">✏️</button>
+          </div>`;
+        listEl.appendChild(item);
+      });
+    }
+
+    function editDetected(idx) {
+      const c = detectedComponents[idx];
+      const name = prompt('اسم القطعة:', c.name_ar || '');
+      if (name !== null) c.name_ar = name;
+      const val = prompt('القيمة:', c.value || '');
+      if (val !== null) c.value = val;
+      renderOverlayBoxes(); renderDetectedList();
+      showToast('تم تحديث القطعة');
+    }
+
+    function openComponentSheet(comp) {
+      document.getElementById('sheet-badge').textContent = comp.type || 'component';
+      document.getElementById('sheet-title').textContent = comp.name_ar || comp.type;
+      document.getElementById('sheet-content').innerHTML = `
+        <div class="bg-slate-900/90 p-2.5 rounded-xl border border-slate-700 flex justify-between">
+          <div><div class="text-slate-400 text-[10px]">القيمة:</div><div class="font-bold text-orange-400">${comp.value || '-'}</div></div>
+          <div><div class="text-slate-400 text-[10px]">الحالة:</div><div class="font-bold">${comp.status || '-'}</div></div>
+        </div>
+        <div class="bg-slate-900/90 p-2.5 rounded-xl border border-blue-500/30"><div class="text-blue-400 font-bold mb-1">🔬 طريقة القياس:</div><div class="leading-relaxed">${comp.how_to_test || '-'}</div></div>
+        <div class="bg-slate-900/90 p-2.5 rounded-xl border border-red-500/30"><div class="text-red-400 font-bold mb-1">⚠️ الأعطال الشائعة:</div><div class="leading-relaxed">${comp.common_faults || '-'}</div></div>
+        <div class="bg-slate-900/90 p-2.5 rounded-xl border border-emerald-500/30"><div class="text-emerald-400 font-bold mb-1">🔄 البدائل:</div><div class="leading-relaxed">${comp.alternatives || '-'}</div></div>`;
+      document.getElementById('component-sheet').classList.remove('hidden');
+    }
+    function closeSheet() { document.getElementById('component-sheet').classList.add('hidden'); }
+    function exportAnalysisReport() {
+      downloadFile('circuit-analysis.json', JSON.stringify({ date:new Date().toISOString(), components:detectedComponents }, null, 2), 'application/json');
+      showToast('✅ تم تصدير التقرير');
+    }
+
+    // ================== القسم الثاني: المحاكي ثلاثي الأبعاد ==================
+    let scene, camera, renderer, boardGroup, wiresGroup, raycaster;
+    let circuitComponents = [], wires = [];
+    let selectedComp = null, threeInitialized = false;
+    let interactionMode = 'select'; // select | move | wire | meter
+    let wireStartComp = null, meterPointA = null, meterMode = 'V';
+
+    let camTheta = Math.PI / 4, camPhi = Math.PI / 3.1, camRadius = 13.5;
+    let camTarget = new THREE.Vector3(0, 0.3, 0);
+    let isDragging = false, prevX = 0, prevY = 0, downX = 0, downY = 0, downTime = 0, pinchDist = 0;
+    let draggingComp = null;
+    let dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+    const compNames = { resistor:'مقاومة', capacitor:'مكثف', led:'LED', battery:'بطارية', diode:'دايود', zener:'زينر', transistor:'ترانزستور NPN', buzzer:'صفارة', pot:'مقاومة متغيرة', ic:'شريحة IC' };
+    const compAlts = { resistor:'مقاومة كربونية/معدنية بنفس القيمة والقدرة', capacitor:'مكثف إلكتروليتي بنفس السعة وأعلى جهد', led:'LED بنفس اللون 3mm/5mm 20mA', battery:'بطارية 9V أو مصدر تغذية مكافئ', diode:'1N4007 أو 1N4148 حسب التيار', zener:'دايود زينر بنفس جهد التثبيت', transistor:'2N2222 / BC547 NPN', buzzer:'صفارة 5V/9V', pot:'مقاومة متغيرة بنفس القيمة', ic:'شريحة مكافئة NE555/LM358' };
+
+    function initOrResizeThree() {
+      const c = document.getElementById('canvas3d-container');
+      if (!threeInitialized) { initThree(); threeInitialized = true; loadPreset('led_safe'); }
+      if (renderer && c.clientWidth > 0) { camera.aspect = c.clientWidth / c.clientHeight; camera.updateProjectionMatrix(); renderer.setSize(c.clientWidth, c.clientHeight); }
+    }
+
+    function initThree() {
+      const c = document.getElementById('canvas3d-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x090d16);
+      camera = new THREE.PerspectiveCamera(45, (c.clientWidth||360)/(c.clientHeight||400), 0.1, 200);
+      updateCam();
+      renderer = new THREE.WebGLRenderer({ antialias:true, preserveDrawingBuffer:true });
+      renderer.setSize(c.clientWidth||360, c.clientHeight||400);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+      c.appendChild(renderer.domElement);
+
+      scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+      const dl = new THREE.DirectionalLight(0xffffff, 1.15); dl.position.set(8, 16, 10); scene.add(dl);
+      const pl = new THREE.PointLight(0x3b82f6, 0.65, 35); pl.position.set(-8, 7, -6); scene.add(pl);
+
+      boardGroup = new THREE.Group();
+      const board = new THREE.Mesh(new THREE.BoxGeometry(11, 0.25, 7.5), new THREE.MeshStandardMaterial({ color:0x0f3d2e, roughness:0.7 }));
+      board.position.y = -0.125; boardGroup.add(board);
+      const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(11.02, 0.27, 7.52)), new THREE.LineBasicMaterial({ color:0x34d399, transparent:true, opacity:0.35 }));
+      edge.position.y = -0.125; boardGroup.add(edge);
+      const grid = new THREE.GridHelper(10, 20, 0x1e4d3b, 0x173b2e); grid.position.y = 0.005; boardGroup.add(grid);
+      wiresGroup = new THREE.Group(); boardGroup.add(wiresGroup);
+      scene.add(boardGroup);
+
+      raycaster = new THREE.Raycaster();
+      const dom = renderer.domElement;
+      dom.addEventListener('touchstart', onTouchStart, { passive:false });
+      dom.addEventListener('touchmove', onTouchMove, { passive:false });
+      dom.addEventListener('touchend', onTouchEnd, { passive:false });
+      dom.addEventListener('mousedown', e => { isDragging=true; prevX=downX=e.clientX; prevY=downY=e.clientY; downTime=Date.now(); if (interactionMode==='move') tryStartDrag(e.clientX, e.clientY); });
+      dom.addEventListener('mousemove', e => { if(!isDragging) return; if (interactionMode==='move' && draggingComp) { moveDraggedComp(e.clientX, e.clientY); return; } const dx=e.clientX-prevX, dy=e.clientY-prevY; prevX=e.clientX; prevY=e.clientY; camTheta-=dx*0.008; camPhi=Math.max(0.25,Math.min(Math.PI/2.1,camPhi-dy*0.008)); updateCam(); });
+      dom.addEventListener('mouseup', e => { if (draggingComp) { draggingComp=null; rebuildWires(); runSimulation(); } isDragging=false; if (Math.hypot(e.clientX-downX,e.clientY-downY)<8 && Date.now()-downTime<400) handleTap(e.clientX,e.clientY); });
+      animate();
+    }
+
+    function onTouchStart(e) {
+      e.preventDefault();
+      if (e.touches.length === 1) {
+        isDragging = true; prevX = downX = e.touches[0].clientX; prevY = downY = e.touches[0].clientY; downTime = Date.now();
+        if (interactionMode === 'move') tryStartDrag(e.touches[0].clientX, e.touches[0].clientY);
+      } else if (e.touches.length === 2) {
+        isDragging = false; draggingComp = null;
+        pinchDist = Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
+      }
+    }
+    function onTouchMove(e) {
+      e.preventDefault();
+      if (e.touches.length === 1 && isDragging) {
+        if (interactionMode === 'move' && draggingComp) { moveDraggedComp(e.touches[0].clientX, e.touches[0].clientY); return; }
+        const dx = e.touches[0].clientX - prevX, dy = e.touches[0].clientY - prevY;
+        prevX = e.touches[0].clientX; prevY = e.touches[0].clientY;
+        camTheta -= dx*0.008; camPhi = Math.max(0.25, Math.min(Math.PI/2.1, camPhi - dy*0.008)); updateCam();
+      } else if (e.touches.length === 2) {
+        const nd = Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
+        camRadius = Math.max(6, Math.min(24, camRadius + (pinchDist - nd)*0.025)); pinchDist = nd; updateCam();
+      }
+    }
+    function onTouchEnd(e) {
+      if (draggingComp) { draggingComp = null; rebuildWires(); runSimulation(); }
+      if (isDragging && e.changedTouches.length > 0) {
+        const t = e.changedTouches[0];
+        if (Math.hypot(t.clientX-downX, t.clientY-downY) < 10 && Date.now()-downTime < 400) handleTap(t.clientX, t.clientY);
+      }
+      isDragging = false;
+    }
+
+    function updateCam() {
+      camera.position.x = camTarget.x + camRadius*Math.sin(camPhi)*Math.sin(camTheta);
+      camera.position.y = camTarget.y + camRadius*Math.cos(camPhi);
+      camera.position.z = camTarget.z + camRadius*Math.sin(camPhi)*Math.cos(camTheta);
+      camera.lookAt(camTarget);
+    }
+    function animate() { requestAnimationFrame(animate); if (renderer && scene && camera) renderer.render(scene, camera); }
+
+    function setInteractionMode(m) {
+      interactionMode = m;
+      wireStartComp = null; meterPointA = null;
+      ['select','move','wire','meter'].forEach(x => {
+        const b = document.getElementById('mode-'+x);
+        b.className = x===m ? 'px-2.5 py-1 rounded-lg bg-orange-600 text-white font-bold' : 'px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 font-bold';
+      });
+      const hints = { select:'👆 اضغط قطعة لتعديل قيمتها', move:'✋ اسحب أي قطعة لتحريكها على اللوحة', wire:'🔗 اضغط قطعة أولى ثم قطعة ثانية لربطهما بسلك', meter:'📏 اضغط قطعة أولى ثم قطعة ثانية للقياس بينهما' };
+      document.getElementById('mode-hint').textContent = hints[m] || '';
+      document.getElementById('meter-display').classList.toggle('hidden', m !== 'meter');
+      if (m === 'meter') { document.getElementById('sim-title').textContent = 'قراءة الملتيميتر:'; updateMeterDisplay(); }
+      else { document.getElementById('sim-title').textContent = 'نتيجة المحاكاة:'; }
+    }
+
+    function pickComponent(clientX, clientY) {
+      const c = document.getElementById('canvas3d-container'), r = c.getBoundingClientRect();
+      const mouse = new THREE.Vector2(((clientX-r.left)/r.width)*2-1, -((clientY-r.top)/r.height)*2+1);
+      raycaster.setFromCamera(mouse, camera);
+      const hits = raycaster.intersectObjects(circuitComponents.map(x=>x.mesh), true);
+      if (!hits.length) return null;
+      let o = hits[0].object; while (o.parent && !o.userData.compId) o = o.parent;
+      return circuitComponents.find(x => x.id === o.userData.compId) || null;
+    }
+
+    function tryStartDrag(x, y) { const c = pickComponent(x, y); if (c) draggingComp = c; }
+    function moveDraggedComp(x, y) {
+      if (!draggingComp) return;
+      const cont = document.getElementById('canvas3d-container'), r = cont.getBoundingClientRect();
+      const mouse = new THREE.Vector2(((x-r.left)/r.width)*2-1, -((y-r.top)/r.height)*2+1);
+      raycaster.setFromCamera(mouse, camera);
+      const pt = new THREE.Vector3();
+      if (raycaster.ray.intersectPlane(dragPlane, pt)) {
+        const nx = Math.round(Math.max(-4.8, Math.min(4.8, pt.x)) * 2.5) / 2.5;
+        const nz = Math.round(Math.max(-3.0, Math.min(3.0, pt.z)) * 2.5) / 2.5;
+        draggingComp.x = nx; draggingComp.z = nz;
+        draggingComp.mesh.position.set(nx, 0, nz);
+        rebuildWires();
+      }
+    }
+
+    function handleTap(x, y) {
+      const comp = pickComponent(x, y);
+      if (!comp) { if (interactionMode === 'select') deselect(); return; }
+      if (interactionMode === 'select' || interactionMode === 'move') { selectComponent(comp); return; }
+      if (interactionMode === 'wire') {
+        if (!wireStartComp) { wireStartComp = comp; showToast('اخترت ' + compNames[comp.type] + ' — اضغط القطعة الثانية'); }
+        else {
+          if (wireStartComp.id !== comp.id) { addWire(wireStartComp.id, comp.id); runSimulation(); showToast('✅ تم إضافة سلك'); }
+          wireStartComp = null;
+        }
+        return;
+      }
+      if (interactionMode === 'meter') {
+        if (!meterPointA) { meterPointA = comp; showToast('النقطة الأولى: ' + compNames[comp.type]); }
+        else { meterPointA = { compA: meterPointA, compB: comp }; updateMeterReading(); }
+      }
+    }
+
+    function addWire(fromId, toId) {
+      if (wires.some(w => (w.fromId===fromId && w.toId===toId) || (w.fromId===toId && w.toId===fromId))) return;
+      wires.push({ id:'w_'+Date.now()+Math.random(), fromId, toId, mesh:null });
+      rebuildWires();
+    }
+
+    function rebuildWires() {
+      if (!wiresGroup) return;
+      while (wiresGroup.children.length) wiresGroup.remove(wiresGroup.children[0]);
+      const wireMat = new THREE.MeshStandardMaterial({ color:0xef4444, roughness:0.35, metalness:0.3 });
+      wires.forEach(w => {
+        const a = circuitComponents.find(c=>c.id===w.fromId), b = circuitComponents.find(c=>c.id===w.toId);
+        if (!a || !b) return;
+        const s = new THREE.Vector3(a.x, 0.24, a.z), e = new THREE.Vector3(b.x, 0.24, b.z);
+        const mid = new THREE.Vector3((s.x+e.x)/2, 0.24, (s.z+e.z)/2 + 0.75);
+        const curve = new THREE.QuadraticBezierCurve3(s, mid, e);
+        const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.045, 8, false), wireMat);
+        wiresGroup.add(tube);
+      });
+    }
+
+    // ---- ألوان أحزمة المقاومة ----
+    function getResistorBands(ohms) {
+      const p = [0x111111,0x8b4513,0xdc2626,0xf97316,0xeab308,0x16a34a,0x2563eb,0x7c3aed,0x6b7280,0xf8fafc];
+      const s = String(Math.max(1, Math.round(ohms)));
+      if (s.length === 1) return [p[+s[0]],p[0],p[0],0xd4af37];
+      if (s.length === 2) return [p[+s[0]],p[+s[1]],p[0],0xd4af37];
+      return [p[+s[0]],p[+s[1]],p[Math.min(9,s.length-2)],0xd4af37];
+    }
+
+    function createMesh(type, cfg) {
+      const g = new THREE.Group();
+      const leadMat = new THREE.MeshStandardMaterial({ color:0xcbd5e1, metalness:0.85, roughness:0.2 });
+      if (type === 'resistor') {
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.22,0.95,20), new THREE.MeshStandardMaterial({ color:0xd4a373, roughness:0.55 }));
+        body.rotation.z = Math.PI/2; body.position.y = 0.26; g.add(body);
+        const bands = getResistorBands(cfg.resistance||470);
+        [-0.3,-0.11,0.08,0.28].forEach((ox,i)=>{
+          const b = new THREE.Mesh(new THREE.CylinderGeometry(0.232,0.232,0.075,20), new THREE.MeshStandardMaterial({ color:bands[i] }));
+          b.rotation.z = Math.PI/2; b.position.set(ox,0.26,0); g.add(b);
+        });
+        [-0.72,0.72].forEach(lx=>{ const l=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,0.55,10), leadMat); l.rotation.z=Math.PI/2; l.position.set(lx,0.26,0); g.add(l); });
+      } else if (type === 'capacitor') {
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32,0.32,0.85,24), new THREE.MeshStandardMaterial({ color:0x1d4ed8, roughness:0.35 }));
+        body.position.y = 0.48; g.add(body);
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.08,0.78,0.65), new THREE.MeshStandardMaterial({ color:0xe2e8f0 })); stripe.position.set(0.25,0.48,0); g.add(stripe);
+        const top = new THREE.Mesh(new THREE.CylinderGeometry(0.33,0.33,0.05,24), new THREE.MeshStandardMaterial({ color:0xe2e8f0, metalness:0.85 })); top.position.y = 0.92; g.add(top);
+        [-0.14,0.14].forEach(lx=>{ const l=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,0.35,8), leadMat); l.position.set(lx,0.05,0); g.add(l); });
+      } else if (type === 'led') {
+        const col = cfg.color || 0xff2222;
+        const mat = new THREE.MeshStandardMaterial({ color:col, emissive:col, emissiveIntensity:0.25, roughness:0.15, transparent:true, opacity:0.92 });
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.28,20,20), mat); dome.scale.y = 1.35; dome.position.y = 0.44; g.add(dome);
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.3,0.1,20), new THREE.MeshStandardMaterial({ color:0x334155 })); rim.position.y = 0.18; g.add(rim);
+        [-0.13,0.13].forEach(lx=>{ const l=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,0.35,8), leadMat); l.position.set(lx,0,0); g.add(l); });
+      } else if (type === 'battery') {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.75,0.55,1.0), new THREE.MeshStandardMaterial({ color:0x111827, roughness:0.55 })); body.position.y=0.38; g.add(body);
+        const band = new THREE.Mesh(new THREE.BoxGeometry(0.77,0.14,1.02), new THREE.MeshStandardMaterial({ color:0xf59e0b })); band.position.y=0.42; g.add(band);
+        const pc = new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.12,0.09,16), new THREE.MeshStandardMaterial({ color:0xef4444, metalness:0.4 })); pc.position.set(0,0.7,-0.25); g.add(pc);
+        const nc = new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.12,0.09,16), new THREE.MeshStandardMaterial({ color:0x3b82f6, metalness:0.4 })); nc.position.set(0,0.7,0.25); g.add(nc);
+      } else if (type === 'diode' || type === 'zener') {
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.18,0.58,16), new THREE.MeshStandardMaterial({ color:type==='zener'?0x1e293b:0x111827 })); body.rotation.z=Math.PI/2; body.position.y=0.24; g.add(body);
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.19,0.19,0.08,16), new THREE.MeshStandardMaterial({ color:type==='zener'?0xf97316:0xe2e8f0 })); ring.rotation.z=Math.PI/2; ring.position.set(0.22,0.24,0); g.add(ring);
+        [-0.52,0.52].forEach(lx=>{ const l=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,0.48,8), leadMat); l.rotation.z=Math.PI/2; l.position.set(lx,0.24,0); g.add(l); });
+      } else if (type === 'transistor') {
+        const half = new THREE.Mesh(new THREE.CylinderGeometry(0.26,0.26,0.65,16,1,false,0,Math.PI), new THREE.MeshStandardMaterial({ color:0x111827, roughness:0.4 })); half.rotation.x=Math.PI/2; half.position.y=0.32; g.add(half);
+        [-0.14,0,0.14].forEach(lx=>{ const l=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.35,8), leadMat); l.position.set(lx,0.08,0); g.add(l); });
+      } else if (type === 'buzzer') {
+        const b = new THREE.Mesh(new THREE.CylinderGeometry(0.36,0.36,0.45,20), new THREE.MeshStandardMaterial({ color:0x111827 })); b.position.y=0.25; g.add(b);
+        const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.08,0.02,12), new THREE.MeshStandardMaterial({ color:0x000000 })); hole.position.y=0.48; g.add(hole);
+      } else if (type === 'pot') {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(0.7,0.4,0.7), new THREE.MeshStandardMaterial({ color:0x1d4ed8 })); b.position.y=0.22; g.add(b);
+        const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.18,0.15,16), new THREE.MeshStandardMaterial({ color:0xe2e8f0 })); knob.position.y=0.5; g.add(knob);
+      } else {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(0.95,0.2,0.62), new THREE.MeshStandardMaterial({ color:0x1e293b })); b.position.y=0.18; g.add(b);
+        const pinMat = new THREE.MeshStandardMaterial({ color:0xd1d5db, metalness:0.9 });
+        for (let i=-2;i<=2;i++) [-0.34,0.34].forEach(pz=>{ const p=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.12,0.14), pinMat); p.position.set(i*0.16,0.06,pz); g.add(p); });
+      }
+      return g;
+    }
+
+    function createLabel(text) {
+      const c = document.createElement('canvas'); c.width=320; c.height=72;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle='rgba(15,23,42,0.9)'; ctx.strokeStyle='rgba(249,115,22,0.85)'; ctx.lineWidth=4;
+      ctx.beginPath(); ctx.roundRect(4,4,312,64,16); ctx.fill(); ctx.stroke();
+      ctx.fillStyle='#fb923c'; ctx.font='bold 28px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(text,160,36);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:new THREE.CanvasTexture(c), depthTest:false }));
+      sp.scale.set(2.0,0.45,1); sp.position.set(0,1.45,0); return sp;
+    }
+
+    function getDefaultCfg(type) {
+      return ({
+        resistor:{ resistance:470, displayVal:'470Ω' },
+        capacitor:{ capacitance:100, displayVal:'100µF' },
+        led:{ color:0xff2222, forwardV:2.0, maxI:0.02, displayVal:'أحمر 2V' },
+        battery:{ voltage:9, displayVal:'9V' },
+        diode:{ forwardV:0.7, displayVal:'0.7V' },
+        zener:{ breakdownV:5.1, displayVal:'5.1V' },
+        transistor:{ displayVal:'NPN' },
+        buzzer:{ voltage:5, displayVal:'5V' },
+        pot:{ resistance:10000, displayVal:'10kΩ' },
+        ic:{ displayVal:'NE555' }
+      })[type] || { displayVal:'' };
+    }
+
+    function addComponent(type, customCfg = null) {
+      const cfg = Object.assign({}, getDefaultCfg(type), customCfg || {});
+      const id = 'c_' + Date.now() + '_' + Math.floor(Math.random()*10000);
+      const count = circuitComponents.length;
+      const x = cfg.x !== undefined ? cfg.x : -3.2 + (count % 5) * 1.6;
+      const z = cfg.z !== undefined ? cfg.z : -1.5 + Math.floor(count / 5) * 2.0;
+      const mesh = createMesh(type, cfg);
+      mesh.position.set(x, 0, z);
+      if (cfg.rot) mesh.rotation.y = cfg.rot;
+      mesh.userData.compId = id;
+      mesh.add(createLabel(cfg.displayVal ? `${compNames[type]} ${cfg.displayVal}` : compNames[type]));
+      scene.add(mesh);
+      const comp = Object.assign({ id, type, x, z, rot: cfg.rot||0, mesh }, cfg);
+      circuitComponents.push(comp);
+      return comp;
+    }
+
+    function selectComponent(comp) {
+      selectedComp = comp;
+      document.getElementById('inspector').classList.remove('hidden');
+      document.getElementById('insp-name').textContent = `${compNames[comp.type]} — ${comp.displayVal || ''}`;
+      const el = document.getElementById('insp-controls');
+      if (comp.type === 'resistor' || comp.type === 'pot') {
+        el.innerHTML = `<label>المقاومة (Ω):</label><input type="number" value="${comp.resistance}" onchange="updateSelected('resistance', this.value)" />`;
+      } else if (comp.type === 'battery') {
+        el.innerHTML = `<label>الجهد (V):</label><input type="number" step="0.5" value="${comp.voltage}" onchange="updateSelected('voltage', this.value)" />`;
+      } else if (comp.type === 'led') {
+        el.innerHTML = `<label>لون LED:</label><select onchange="updateSelected('color', this.value)"><option value="16724787" ${comp.color===0xff2222?'selected':''}>أحمر 2V</option><option value="2278750" ${comp.color===0x22c55e?'selected':''}>أخضر 2.2V</option><option value="2292479" ${comp.color===0x22bbff?'selected':''}>أزرق 3V</option></select>`;
+      } else if (comp.type === 'capacitor') {
+        el.innerHTML = `<label>السعة (µF):</label><input type="number" value="${comp.capacitance}" onchange="updateSelected('capacitance', this.value)" />`;
+      } else if (comp.type === 'zener') {
+        el.innerHTML = `<label>جهد الزينر (V):</label><input type="number" step="0.1" value="${comp.breakdownV}" onchange="updateSelected('breakdownV', this.value)" />`;
+      } else {
+        el.innerHTML = `<div class="text-slate-400 col-span-2">قطعة للعرض والتحليل في الدائرة.</div>`;
+      }
+    }
+
+    function updateSelected(field, val) {
+      if (!selectedComp) return;
+      const comp = selectedComp;
+      if (field === 'resistance') { comp.resistance = Math.max(1, parseFloat(val)||470); comp.displayVal = comp.resistance+'Ω'; }
+      if (field === 'voltage') { comp.voltage = Math.max(0.5, parseFloat(val)||9); comp.displayVal = comp.voltage+'V'; }
+      if (field === 'capacitance') { comp.capacitance = Math.max(1, parseFloat(val)||100); comp.displayVal = comp.capacitance+'µF'; }
+      if (field === 'breakdownV') { comp.breakdownV = Math.max(1, parseFloat(val)||5.1); comp.displayVal = comp.breakdownV+'V'; }
+      if (field === 'color') {
+        const c = parseInt(val); comp.color = c;
+        comp.forwardV = c===0xff2222 ? 2.0 : (c===0x22c55e ? 2.2 : 3.0);
+        comp.displayVal = (c===0xff2222?'أحمر ':c===0x22c55e?'أخضر ':'أزرق ')+comp.forwardV+'V';
+      }
+      const copy = Object.assign({}, comp, { mesh:undefined, id:undefined });
+      scene.remove(comp.mesh);
+      circuitComponents = circuitComponents.filter(x=>x.id!==comp.id);
+      wires = wires.filter(w=>w.fromId!==comp.id && w.toId!==comp.id);
+      selectedComp = null; document.getElementById('inspector').classList.add('hidden');
+      addComponent(comp.type, copy); rebuildWires(); runSimulation();
+    }
+
+    function rotateSelected() {
+      if (!selectedComp) return;
+      selectedComp.rot = (selectedComp.rot || 0) + Math.PI/2;
+      selectedComp.mesh.rotation.y = selectedComp.rot;
+      rebuildWires();
+    }
+    function deleteSelected() {
+      if (!selectedComp) return;
+      scene.remove(selectedComp.mesh);
+      wires = wires.filter(w=>w.fromId!==selectedComp.id && w.toId!==selectedComp.id);
+      circuitComponents = circuitComponents.filter(c=>c.id!==selectedComp.id);
+      deselect(); rebuildWires(); runSimulation();
+    }
+    function deselect() { selectedComp = null; document.getElementById('inspector').classList.add('hidden'); }
+
+    function clearBoard() {
+      circuitComponents.forEach(c=>scene.remove(c.mesh));
+      circuitComponents = []; wires = []; deselect(); rebuildWires(); runSimulation();
+    }
+
+    // ---- الدوائر الجاهزة ----
+    let activePresetName = 'led_safe';
+    function loadPreset(name) {
+      if (!scene) return;
+      activePresetName = name;
+      clearBoard();
+      if (name === 'led_safe') {
+        const b = addComponent('battery',{voltage:9,displayVal:'9V',x:-2.8,z:0});
+        const r = addComponent('resistor',{resistance:470,displayVal:'470Ω',x:0,z:0});
+        const l = addComponent('led',{color:0xff2222,forwardV:2,maxI:0.02,displayVal:'أحمر 2V',x:2.8,z:0});
+        wires.push({id:'w1',fromId:b.id,toId:r.id,mesh:null},{id:'w2',fromId:r.id,toId:l.id,mesh:null});
+      } else if (name === 'led_burn') {
+        const b = addComponent('battery',{voltage:9,displayVal:'9V',x:-2.8,z:0});
+        const r = addComponent('resistor',{resistance:50,displayVal:'50Ω',x:0,z:0});
+        const l = addComponent('led',{color:0xff2222,forwardV:2,maxI:0.02,displayVal:'أحمر 2V',x:2.8,z:0});
+        wires.push({id:'w1',fromId:b.id,toId:r.id,mesh:null},{id:'w2',fromId:r.id,toId:l.id,mesh:null});
+      } else if (name === 'divider') {
+        const b = addComponent('battery',{voltage:12,displayVal:'12V',x:-2.8,z:0});
+        const r1 = addComponent('resistor',{resistance:10000,displayVal:'10kΩ',x:-0.6,z:-1.2});
+        const r2 = addComponent('resistor',{resistance:4700,displayVal:'4.7kΩ',x:1.6,z:1.2});
+        wires.push({id:'w1',fromId:b.id,toId:r1.id,mesh:null},{id:'w2',fromId:r1.id,toId:r2.id,mesh:null});
+      } else if (name === 'parallel') {
+        const b = addComponent('battery',{voltage:9,displayVal:'9V',x:-3.2,z:0});
+        const r = addComponent('resistor',{resistance:330,displayVal:'330Ω',x:-0.6,z:0});
+        const l1 = addComponent('led',{color:0xff2222,forwardV:2,maxI:0.02,displayVal:'أحمر A',x:1.8,z:-1.4});
+        const l2 = addComponent('led',{color:0x22c55e,forwardV:2.2,maxI:0.02,displayVal:'أخضر B',x:1.8,z:1.4});
+        wires.push({id:'w1',fromId:b.id,toId:r.id,mesh:null},{id:'w2',fromId:r.id,toId:l1.id,mesh:null},{id:'w3',fromId:r.id,toId:l2.id,mesh:null});
+      } else if (name === 'transistor') {
+        const b = addComponent('battery',{voltage:9,displayVal:'9V',x:-3.2,z:0});
+        const rb = addComponent('resistor',{resistance:10000,displayVal:'10kΩ',x:-0.8,z:-1.5});
+        const q = addComponent('transistor',{displayVal:'NPN',x:0.4,z:1.0});
+        const rc = addComponent('resistor',{resistance:330,displayVal:'330Ω',x:2.0,z:-1.2});
+        const l = addComponent('led',{color:0xff2222,forwardV:2,maxI:0.02,displayVal:'أحمر 2V',x:3.2,z:1.0});
+        wires.push({id:'w1',fromId:b.id,toId:rb.id,mesh:null},{id:'w2',fromId:rb.id,toId:q.id,mesh:null},{id:'w3',fromId:q.id,toId:rc.id,mesh:null},{id:'w4',fromId:rc.id,toId:l.id,mesh:null});
+      } else if (name === 'zener') {
+        const b = addComponent('battery',{voltage:12,displayVal:'12V',x:-2.8,z:0});
+        const r = addComponent('resistor',{resistance:470,displayVal:'470Ω',x:0,z:0});
+        const z = addComponent('zener',{breakdownV:5.1,displayVal:'5.1V',x:2.8,z:0});
+        wires.push({id:'w1',fromId:b.id,toId:r.id,mesh:null},{id:'w2',fromId:r.id,toId:z.id,mesh:null});
+      }
+      rebuildWires(); runSimulation();
+    }
+
+    // ---- محاكاة متقدمة (توالي + توازي + LED + زينر + ترانزستور) ----
+    function solveNetwork(removeBattery = false) {
+      const comps = circuitComponents;
+      const bat = comps.find(c=>c.type==='battery');
+      const edges = [];
+
+      // بناء الحواف من الأسلاك (كل قطعة عقدة)
+      const adj = {};
+      comps.forEach(c=>adj[c.id]=[]);
+      wires.forEach(w=>{ if(adj[w.fromId] && adj[w.toId]) { adj[w.fromId].push(w.toId); adj[w.toId].push(w.fromId); } });
+
+      // تقدير تسلسلي/توازي مبسط + حساب لكل قطعة
+      let totalDrop = 0, hasLed = false, hasZener = false, zVolt = 0;
+      comps.forEach(c=>{
+        if (c.type==='led') { totalDrop += (c.forwardV||2); hasLed = true; }
+        if (c.type==='diode') totalDrop += (c.forwardV||0.7);
+        if (c.type==='zener') { hasZener = true; zVolt = c.breakdownV||5.1; }
+      });
+
+      const Vbat = bat ? (bat.voltage||9) : 0;
+      const resistors = comps.filter(c=>c.type==='resistor'||c.type==='pot');
+      // كشف التوازي: إذا كان هناك أكثر من LED/فرع متصل بنفس المقاومة
+      const parallelCount = comps.filter(c=>c.type==='led').length;
+      let Req = 0;
+      if (resistors.length) {
+        Req = resistors.reduce((s,r)=>s+(r.resistance||0), 0);
+        if (parallelCount > 1) Req = Math.max(1, Req / 1.0); // تقريب للفرعين
+      } else Req = 1;
+
+      const Vsrc = removeBattery ? 1 : Math.max(0, Vbat - totalDrop);
+      const current = Math.max(0, Vsrc / Req);
+      const branches = [];
+      comps.forEach(c=>{
+        let cCurr = current, cVolt = current * (c.resistance||0);
+        if (c.type==='led' || c.type==='diode') { cCurr = current; cVolt = c.forwardV||2; }
+        if (c.type==='zener') { cVolt = Math.min(Vbat, zVolt); cCurr = current; }
+        if (c.type==='transistor') { cVolt = 0.2; cCurr = current * 0.5; }
+        if (c.type==='battery' && !removeBattery) { cVolt = Vbat; cCurr = current; }
+        const p = Math.abs(cVolt * cCurr);
+        branches.push({ id:c.id, comp:c, current:cCurr, voltage:cVolt, power:p });
+      });
+      return { Vbat, current, Req, branches, hasLed, hasZener, zVolt };
+    }
+
+    function runSimulation() {
+      const statusEl = document.getElementById('sim-status');
+      const warnEl = document.getElementById('sim-warning');
+      const voltEl = document.getElementById('m-volt');
+      const currEl = document.getElementById('m-curr');
+      const powerEl = document.getElementById('m-power');
+      resetLEDVisuals();
+
+      const sol = solveNetwork(false);
+      if (!sol.Vbat || circuitComponents.length < 2) {
+        statusEl.textContent = 'أضف بطارية ومكونات';
+        statusEl.className = 'px-2 py-0.5 rounded-full bg-slate-700 text-slate-300 font-bold';
+        voltEl.textContent='-'; currEl.textContent='-'; powerEl.textContent='-'; warnEl.classList.add('hidden'); return;
+      }
+
+      voltEl.textContent = `${sol.Vbat.toFixed(1)} V`;
+      currEl.textContent = `${(sol.current*1000).toFixed(1)} mA`;
+      powerEl.textContent = `${(sol.Vbat*sol.current).toFixed(2)} W`;
+
+      let warnings = [];
+      sol.branches.forEach(b=>{
+        if (b.comp.type==='led' && b.current > (b.comp.maxI||0.02)) {
+          warnings.push(`خطر: تيار LED (${(b.current*1000).toFixed(1)}mA) يتجاوز الحد! زد المقاومة.`);
+        }
+        if (b.comp.type==='resistor' && b.power > 0.5) {
+          warnings.push(`خطر: قدرة المقاومة (${b.power.toFixed(2)}W) تتجاوز 0.5W.`);
+        }
+      });
+
+      if (!warnings.length) {
+        statusEl.textContent = '✅ الدائرة سليمة';
+        statusEl.className = 'px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold';
+        warnEl.classList.add('hidden');
+      } else {
+        statusEl.textContent = '⚠️ خطر / عطل';
+        statusEl.className = 'px-2 py-0.5 rounded-full bg-red-500/20 text-red-400 border border-red-500/30 font-bold';
+        warnEl.textContent = '⚠️ ' + warnings[0];
+        warnEl.classList.remove('hidden');
+      }
+
+      // توهج LED
+      sol.branches.forEach(b=>{
+        if (b.comp.type==='led' && b.current > 0.0005) {
+          let mat = null;
+          b.comp.mesh.traverse(ch=>{ if(ch.material && ch.material.emissive) mat = ch.material; });
+          if (mat) {
+            if (b.current > (b.comp.maxI||0.02)) { mat.color.setHex(0x330000); mat.emissive.setHex(0x220000); mat.emissiveIntensity = 0.1; }
+            else mat.emissiveIntensity = Math.min(2.8, b.current * 110);
+          }
+        }
+      });
+    }
+
+    function resetLEDVisuals() {
+      circuitComponents.forEach(c=>{
+        if (c.type==='led') c.mesh.traverse(ch=>{ if(ch.material && ch.material.emissive) { ch.material.color.setHex(c.color||0xff2222); ch.material.emissive.setHex(c.color||0xff2222); ch.material.emissiveIntensity=0.25; } });
+      });
+    }
+
+    // ---- الملتيميتر الافتراضي ----
+    function updateMeterReading() {
+      if (!meterPointA || !meterPointA.compA || !meterPointA.compB) return;
+      const a = meterPointA.compA, b = meterPointA.compB;
+      const sol = solveNetwork(meterMode === 'R' || meterMode === 'CONT');
+      const ba = sol.branches.find(x=>x.id===a.id), bb = sol.branches.find(x=>x.id===b.id);
+      const el = document.getElementById('meter-reading');
+      if (meterMode === 'V') {
+        const diff = Math.abs((ba?ba.voltage:0) - (bb?bb.voltage:0));
+        el.textContent = `${diff.toFixed(2)} V`;
+        el.className = 'text-lg font-bold text-emerald-400';
+      } else if (meterMode === 'R') {
+        let r = 0;
+        if (a.type==='resistor') r += a.resistance||0;
+        if (b.type==='resistor') r += b.resistance||0;
+        el.textContent = r > 0 ? `${r.toFixed(1)} Ω` : 'OL';
+        el.className = 'text-lg font-bold ' + (r>0?'text-emerald-400':'text-red-400');
+      } else {
+        const cont = (a.type==='resistor' && (a.resistance||999)<50) || wires.some(w=>(w.fromId===a.id&&w.toId===b.id)||(w.fromId===b.id&&w.toId===a.id));
+        el.textContent = cont ? '🔊 Beep (مستمر)' : 'OL';
+        el.className = 'text-base font-bold ' + (cont?'text-emerald-400':'text-red-400');
+      }
+    }
+    function updateMeterDisplay() { document.getElementById('meter-mode-label').textContent = meterMode==='V'?'DCV':meterMode==='R'?'Ω':'CONT'; }
+
+    // ---- BOM والتصدير ----
+    function buildBOM() {
+      const map = new Map();
+      circuitComponents.forEach(c=>{
+        const k = c.type + '|' + (c.displayVal||'');
+        const p = map.get(k) || { type:c.type, name:compNames[c.type]||c.type, value:c.displayVal||'', qty:0, alt:compAlts[c.type]||'بديل مكافئ' };
+        p.qty++; map.set(k, p);
+      });
+      return [...map.values()];
+    }
+    function openBOMModal() {
+      const rows = buildBOM();
+      const el = document.getElementById('bom-table');
+      el.innerHTML = rows.length ? rows.map(r=>`<div class="glass p-2 rounded-xl flex justify-between"><div><b>${r.name}</b> <span class="text-orange-400">${r.value}</span><div class="text-[10px] text-slate-400">بديل: ${r.alt}</div></div><span class="font-bold text-emerald-400">×${r.qty}</span></div>`).join('') : '<div class="text-slate-400">لا توجد مكونات بعد.</div>';
+      document.getElementById('bom-modal').classList.remove('hidden');
+    }
+    function bomToCSV(rows) {
+      return '\uFEFFالقطعة,القيمة,العدد,البديل\n' + rows.map(r=>`${r.name},${r.value},${r.qty},${r.alt}`).join('\n');
+    }
+    function copyBOM() {
+      const csv = bomToCSV(buildBOM());
+      navigator.clipboard?.writeText(csv).then(()=>showToast('✅ تم نسخ قائمة BOM'));
+    }
+    function downloadFile(name, content, mime='text/plain;charset=utf-8') {
+      const b = new Blob([content], {type:mime}), u = URL.createObjectURL(b), a = document.createElement('a');
+      a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u), 1500);
+    }
+    function exportBOMCSV() { downloadFile('bom.csv', bomToCSV(buildBOM()), 'text/csv;charset=utf-8'); }
+    function exportCircuitJSON() {
+      const data = {
+        components: circuitComponents.map(c=>({ type:c.type, x:c.x, z:c.z, rot:c.rot, resistance:c.resistance, voltage:c.voltage, capacitance:c.capacitance, color:c.color, breakdownV:c.breakdownV, displayVal:c.displayVal })),
+        wires: wires.map(w=>({ fromIdx: circuitComponents.findIndex(c=>c.id===w.fromId), toIdx: circuitComponents.findIndex(c=>c.id===w.toId) }))
+      };
+      downloadFile('circuit.json', JSON.stringify(data, null, 2), 'application/json');
+    }
+    function importCircuitJSON(event) {
+      const file = event.target.files[0]; if (!file) return;
+      const r = new FileReader();
+      r.onload = e => {
+        try {
+          const data = JSON.parse(e.target.result);
+          clearBoard();
+          const created = (data.components||[]).map(c=>addComponent(c.type, c));
+          (data.wires||[]).forEach(w=>{ if(created[w.fromIdx] && created[w.toIdx]) wires.push({ id:'w_'+Math.random(), fromId:created[w.fromIdx].id, toId:created[w.toIdx].id, mesh:null }); });
+          rebuildWires(); runSimulation(); closeModal('bom-modal'); showToast('✅ تم استيراد الدائرة');
+        } catch { showToast('⚠️ ملف JSON غير صالح'); }
+      };
+      r.readAsText(file);
+    }
+    function exportPNG() {
+      if (!renderer) return;
+      const url = renderer.domElement.toDataURL('image/png');
+      const a = document.createElement('a'); a.href = url; a.download = 'circuit-3d.png'; a.click();
+      showToast('✅ تم تصدير الصورة');
+    }
+
+    // ---- دليل التوصيل على بريدبورد ----
+    function openGuideModal() {
+      const guides = {
+        led_safe: '1. ضع بطارية 9V على الطرفين + و -.\n2. وصل الطرف الموجب بمقاومة 470Ω (أحمر-بنفسجي-بني-ذهبي).\n3. وصل نهاية المقاومة بالرجل الطويلة (الأنود +) للـ LED.\n4. وصل الرجل القصيرة (الكاثود -) بالسالب. التيار ≈ 15mA آمن.',
+        led_burn: 'هذه الدائرة بمقاومة 50Ω فقط تسبب تياراً ≈ 140mA وهو أعلى من 20mA المسموح للـ LED، لذلك يحترق! استبدل المقاومة بـ 470Ω.',
+        divider: '1. وصّل المقاومة 10kΩ بين الموجب ونقطة الخرج (Vout).\n2. وصّل المقاومة 4.7kΩ بين Vout والسالب.\n3. الجهد عند Vout = 12V × (4.7 / (10 + 4.7)) ≈ 3.84V.',
+        parallel: '1. بطارية 9V → مقاومة 330Ω مشتركة.\n2. من نهاية المقاومة وزّع سلكين: الأول لـ LED أحمر والثاني لـ LED أخضر بالتوازي.\n3. وصّل الكاثود للسالب.',
+        transistor: '1. وصّل 10kΩ من الموجب لقاعدة الترانزستور NPN (B).\n2. المجمع (C) → 330Ω → أنود LED → السالب.\n3. الباعث (E) → سالب البطارية. يعمل الترانزستور كمفتاح.',
+        zener: '1. وصّل 12V → مقاومة 470Ω → كاثود الزينر 5.1V (الجهة ذات الشريط).\n2. أنود الزينر → سالب البطارية.\n3. سيثبت الجهد عند 5.1V تقريباً.'
+      };
+      document.getElementById('guide-content').innerText = guides[activePresetName] || 'اختر دائرة جاهزة من الشريط العلوي ثم اضغط هنا لرؤية خطوات التوصيل.';
+      document.getElementById('guide-modal').classList.remove('hidden');
+    }
+
+    // ---- PWA Manifest ديناميكي ----
+    (function initPWA() {
+      const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="110" fill="#0b0f19"/><circle cx="256" cy="256" r="170" fill="#f97316"/><path d="M285 120 L180 285 H250 L225 392 L345 215 H270 Z" fill="#fff"/></svg>`;
+      const iconUrl = 'data:image/svg+xml,' + encodeURIComponent(iconSvg);
+      let link = document.querySelector('link[rel="apple-touch-icon"]');
+      if (!link) { link = document.createElement('link'); link.rel = 'apple-touch-icon'; document.head.appendChild(link); }
+      link.href = iconUrl;
+      const manifest = { name:'CircuitSim AI', short_name:'CircuitSim', start_url:'./index.html', display:'standalone', dir:'rtl', lang:'ar', background_color:'#0b0f19', theme_color:'#0b0f19', icons:[{ src:iconUrl, sizes:'512x512', type:'image/svg+xml', purpose:'any maskable' }] };
+      const mUrl = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type:'application/json' }));
+      let ml = document.querySelector('link[rel="manifest"]');
+      if (!ml) { ml = document.createElement('link'); ml.rel = 'manifest'; document.head.appendChild(ml); }
+      ml.href = mUrl;
+      if ('serviceWorker' in navigator) {
+        const swCode = `self.addEventListener('install',e=>self.skipWaiting());self.addEventListener('activate',e=>self.clients.claim());`;
+        try { navigator.serviceWorker.register(URL.createObjectURL(new Blob([swCode], {type:'application/javascript'}))).catch(()=>{}); } catch(e){}
+      }
+    })();
+
+    window.addEventListener('resize', () => {
+      if (!threeInitialized) return;
+      const c = document.getElementById('canvas3d-container');
+      if (c.clientWidth > 0 && camera && renderer) { camera.aspect = c.clientWidth/c.clientHeight; camera.updateProjectionMatrix(); renderer.setSize(c.clientWidth, c.clientHeight); }
+    });
+  </script>
+</body>
+</html>
